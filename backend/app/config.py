@@ -1,0 +1,70 @@
+"""Runtime settings. Everything has a no-credentials default so synthetic mode just works."""
+from __future__ import annotations
+
+import os
+import secrets
+from dataclasses import dataclass, field
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _load_dotenv() -> None:
+    """Minimal .env loader (KEY=VALUE lines). Existing environment variables win."""
+    env_file = REPO_ROOT / ".env"
+    if not env_file.exists():
+        return
+    for line in env_file.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key, value = key.strip(), value.strip().strip('"').strip("'")
+        if key and value and key not in os.environ:
+            os.environ[key] = value
+
+
+@dataclass(frozen=True)
+class Settings:
+    db_path: Path
+    host: str
+    port: int
+    receipt_secret: bytes
+    demo_token: str | None
+    mcp_token: str | None
+    allowed_origins: tuple[str, ...]
+    anthropic_api_key: str | None
+    llm_model: str
+    sandcovery_api_key: str | None
+    fixtures_dir: Path = field(default=REPO_ROOT / "fixtures")
+    var_dir: Path = field(default=REPO_ROOT / "backend" / "var")
+    frontend_dist: Path = field(default=REPO_ROOT / "frontend" / "dist")
+
+    @property
+    def mcp_url(self) -> str:
+        return f"http://{self.host}:{self.port}/mcp"
+
+    @property
+    def llm_configured(self) -> bool:
+        return bool(self.anthropic_api_key)
+
+
+def load_settings() -> Settings:
+    _load_dotenv()
+    db_path = Path(os.environ.get("REVOKE_DB_PATH") or (REPO_ROOT / "backend" / "var" / "revoke.sqlite"))
+    if not db_path.is_absolute():
+        db_path = REPO_ROOT / db_path
+    secret = os.environ.get("REVOKE_RECEIPT_SECRET") or secrets.token_hex(32)
+    origins = os.environ.get("REVOKE_ALLOWED_ORIGINS") or "http://localhost:5173,http://127.0.0.1:5173"
+    return Settings(
+        db_path=db_path,
+        host=os.environ.get("REVOKE_HOST", "127.0.0.1"),
+        port=int(os.environ.get("REVOKE_PORT", "8000")),
+        receipt_secret=secret.encode("utf-8"),
+        demo_token=os.environ.get("REVOKE_DEMO_TOKEN") or None,
+        mcp_token=os.environ.get("REVOKE_MCP_TOKEN") or None,
+        allowed_origins=tuple(o.strip() for o in origins.split(",") if o.strip()),
+        anthropic_api_key=os.environ.get("ANTHROPIC_API_KEY") or None,
+        llm_model=os.environ.get("REVOKE_LLM_MODEL", "claude-opus-5-5"),
+        sandcovery_api_key=os.environ.get("SANDCOVERY_API_KEY") or None,
+    )
