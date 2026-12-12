@@ -27,3 +27,6 @@ backend/var/
 .DS_Store
 Thumbs.db
 .claude/
+
+# Copy prepared for the author's review. Not published.
+docs/drafts/
