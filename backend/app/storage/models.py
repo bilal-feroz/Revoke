@@ -244,7 +244,8 @@ class Impact(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     impact_id: Mapped[str] = mapped_column(ID, unique=True)
     workspace_id: Mapped[str] = mapped_column(ID, ForeignKey("workspaces.id"), index=True)
-    source_event_id: Mapped[str] = mapped_column(ID, ForeignKey("source_events.event_id"), index=True)
+    # NULL when the cause is a supersession by a replacement revision rather than a source event.
+    source_event_id: Mapped[str | None] = mapped_column(ID, ForeignKey("source_events.event_id"), index=True, nullable=True)
     artifact_id: Mapped[str] = mapped_column(ID, ForeignKey("artifacts.artifact_id"), index=True)
     reason_code: Mapped[str] = mapped_column(String(40))
     old_ref: Mapped[str | None] = mapped_column(ID, nullable=True)
@@ -302,7 +303,7 @@ class Notice(Base):
     workspace_id: Mapped[str] = mapped_column(ID, ForeignKey("workspaces.id"), index=True)
     delivery_id: Mapped[str] = mapped_column(ID, ForeignKey("deliveries.delivery_id"))
     artifact_id: Mapped[str] = mapped_column(ID, ForeignKey("artifacts.artifact_id"), index=True)
-    source_event_id: Mapped[str] = mapped_column(ID, ForeignKey("source_events.event_id"))
+    source_event_id: Mapped[str | None] = mapped_column(ID, ForeignKey("source_events.event_id"), nullable=True)
     kind: Mapped[str] = mapped_column(String(24))  # RECIPIENT_NOTICE | ESCALATION
     assigned_role: Mapped[str] = mapped_column(String(40))
     state: Mapped[str] = mapped_column(String(16))  # OPEN | ACKNOWLEDGED
