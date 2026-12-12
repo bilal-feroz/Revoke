@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, type DemoState, type Runtime } from "./api";
+import { reason } from "./components/ui";
 
 export interface Toast { id: number; tone: "ok" | "hold" | "stale" | "info"; title: string; body?: string }
 export type Mode = "fixture" | "llm";
@@ -89,7 +90,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         notify({
           tone: error.code === "DELIVERY_DENIED" || error.code === "STALE_EVIDENCE_CANNOT_BE_APPROVED" ? "stale" : "hold",
           title: error.code === "DELIVERY_DENIED" ? "The gate refused delivery" : error.message,
-          body: codes?.length ? codes.join(" · ") : error.remediation ?? undefined,
+          body: codes?.length ? codes.map(reason).join(". ") : error.remediation ?? undefined,
         });
       } else {
         notify({ tone: "hold", title: `${label} failed`, body: error instanceof Error ? error.message : undefined });
