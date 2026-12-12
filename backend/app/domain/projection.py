@@ -319,6 +319,16 @@ def diff_projections(old: dict | None, new: dict | None) -> list[dict]:
     return changes
 
 
+def _display_number(value: Any) -> Any:
+    """Canonical decimals are strings; show them as numbers."""
+    if isinstance(value, str):
+        try:
+            return float(value)
+        except ValueError:
+            return value
+    return value
+
+
 def summarize(projection: dict) -> dict:
     """Small display-safe view of a projection (used by tool results and the console)."""
     value = projection.get("value") or {}
@@ -336,7 +346,7 @@ def summarize(projection: dict) -> dict:
         "source_status": source_status(projection),
     }
     if value.get("kind") == "Quantity":
-        out["value"] = value.get("value")
+        out["value"] = _display_number(value.get("value"))
         out["unit"] = value.get("unit")
     elif "value" in value:
         out["value"] = value.get("value")
