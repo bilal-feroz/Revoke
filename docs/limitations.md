@@ -8,7 +8,7 @@ What this prototype does not do, has not shown, or has not been tested against.
 |---|---|
 | Claude-driven agents | Implemented against `claude-opus-5-5`. Never run live: no API key was available. Every demo and benchmark draft comes from a fixed script and is labelled as not AI-generated |
 | Sandcovery remote benchmark | Implemented. Never executed against the live service. Without a key the console shows "Sandcovery not connected" and the server's message |
-| Public deployment | A hosted demo on Vercel with no shared database: each server instance keeps its own workspace, so state is not stable there. See [deployment.md](deployment.md) |
+| Public deployment | A hosted demo on Vercel with one shared Postgres database. Everyone with the link shares one synthetic workspace and anyone can reset it. See [deployment.md](deployment.md) |
 
 ## Simulated
 
