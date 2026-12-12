@@ -7,7 +7,8 @@ import uuid
 import pytest
 
 from app.config import load_settings
-from app.domain import artifacts, evidence, scenario
+from app.domain import artifacts, changes, delivery, evidence, reviews, scenario, validation
+from app.domain.errors import DomainError
 from app.domain.gateway import Gateway
 
 WS = "ws_test"
@@ -53,13 +54,61 @@ class Flow:
         return scenario.apply_source_event(self.gw, self.ws, event_key, notify=notify)
 
     def state(self, artifact_id):
-        from app.domain import changes
-
         with self.gw.ctx(self.ws, "test") as ctx:
             a = changes.get_artifact(ctx, artifact_id)
             return a.evidence_state, a.review_state, a.delivery_state
+
+    def approve(self, artifact_id, reviewer="dr-test"):
+        with self.gw.ctx(self.ws, reviewer) as ctx:
+            review_id = reviews.get_or_create_review(ctx, changes.get_artifact(ctx, artifact_id)).review_id
+        with self.gw.ctx(self.ws, reviewer) as ctx:
+            return reviews.decide(ctx, review_id, "approve", reviewer)
+
+    def validate(self, artifact_id, use="export", **kwargs):
+        with self.gw.ctx(self.ws, "test-host") as ctx:
+            return validation.validate_artifact(ctx, artifact_id, use, **kwargs)
+
+    def deliver(self, artifact_id):
+        with self.gw.ctx(self.ws, "test-host") as ctx:
+            return delivery.deliver(ctx, artifact_id)
+
+    def denied(self, artifact_id):
+        """Attempt a delivery that must be refused; returns the gate's reason codes."""
+        with pytest.raises(DomainError) as refusal:
+            self.deliver(artifact_id)
+        assert refusal.value.code == "DELIVERY_DENIED"
+        return refusal.value.detail["validation"]["reason_codes"]
+
+    def fault(self, fault_key, enabled=True):
+        return scenario.set_fault(self.gw, self.ws, fault_key, enabled)
+
+    def rows(self, model, **filters):
+        """Detached copies of rows, for assertions."""
+        from sqlalchemy import select
+
+        with self.gw.ctx(self.ws, "test") as ctx:
+            stmt = select(model).where(model.workspace_id == self.ws)
+            for column, value in filters.items():
+                stmt = stmt.where(getattr(model, column) == value)
+            found = ctx.s.scalars(stmt).all()
+            return [{c.name: getattr(row, c.name) for c in model.__table__.columns} for row in found]
 
 
 @pytest.fixture()
 def flow(gw):
     return Flow(gw)
+
+
+DISCHARGE = dict(
+    reads=[("Observation", "OBS-17"), ("Observation", "OBS-18"), ("DiagnosticReport", "DR-5")],
+    searches=[("AllergyIntolerance", {})],
+)
+
+
+@pytest.fixture()
+def trio(flow):
+    """The flagship setup: a discharge draft, a handover built on it, and an unrelated hematology note."""
+    a = flow.draft(**DISCHARGE, agent="discharge-agent")["artifact_id"]
+    b = flow.draft(reads=[("Observation", "OBS-17")], upstream=[a], agent="handover-agent")["artifact_id"]
+    c = flow.draft(reads=[("Observation", "OBS-30")], agent="hematology-agent")["artifact_id"]
+    return a, b, c
