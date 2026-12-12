@@ -191,4 +191,4 @@ Messages and remediation text for each are in `backend/app/domain/errors.py`.
 | `POST /api/reviews/{id}/decision` | Reviewer | `{"decision": "approve" or "reject", "note": ...}` |
 | `POST /api/notices/{id}/acknowledge` | Reviewer | Acknowledges a notice about a delivered copy |
 
-Every call sends the session token from `POST /api/session` in the `X-Revoke-Session` header. In this prototype that includes the event feed and the receiving system's acted-upon report; a deployment would give each its own credential. `check-receipt` needs no session.
+Every call sends the session token from `POST /api/session` in the `X-Revoke-Session` header. The token is signed and carries its role: `POST /api/session/reviewer` returns a new token for the simulated reviewer, and the reviewer endpoints need that one. In this prototype that includes the event feed and the receiving system's acted-upon report; a deployment would give each its own credential. `check-receipt` needs no session.

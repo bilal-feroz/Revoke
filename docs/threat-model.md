@@ -41,7 +41,7 @@ Control: evidence, query and artifact ids are issued by the server and looked up
 
 ### An agent approves its own work
 
-Control: approval is not an MCP tool. It is a REST action that requires a console session holding the reviewer role. Registering an artifact never approves it, and a replacement revision always needs a new review.
+Control: approval is not an MCP tool. It is a REST action that requires a console session holding the reviewer role. The role is part of the signed session token, so it cannot be added to an operator token by editing it. Registering an artifact never approves it, and a replacement revision always needs a new review.
 
 Open: the reviewer role in this prototype is a button, not an identity.
 
