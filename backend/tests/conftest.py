@@ -1,17 +1,56 @@
-"""Shared fixtures. Every test gets its own SQLite file and a freshly seeded synthetic hospital."""
+"""Shared fixtures. Every test gets its own SQLite file and a freshly seeded synthetic hospital.
+
+Set REVOKE_TEST_DATABASE_URL to a Postgres you can throw away and the same tests run there instead:
+each SQLite file a test would have opened becomes its own schema, dropped when the test ends.
+"""
 from __future__ import annotations
 
 import dataclasses
+import hashlib
+import os
 import uuid
 
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
 
 from app.config import load_settings
 from app.domain import artifacts, changes, delivery, evidence, reviews, scenario, validation
 from app.domain.errors import DomainError
+from app.domain import gateway as gateway_module
 from app.domain.gateway import Gateway
+from app.storage import db
 
 WS = "ws_test"
+TEST_DATABASE_URL = os.environ.get("REVOKE_TEST_DATABASE_URL")
+
+
+@pytest.fixture(autouse=True)
+def _postgres_when_asked(monkeypatch):
+    if not TEST_DATABASE_URL:
+        yield
+        return
+    admin = create_engine(make_url(TEST_DATABASE_URL).set(drivername="postgresql+psycopg"), isolation_level="AUTOCOMMIT")
+    opened: list = []
+    schemas: set[str] = set()
+
+    def engine_for(target, **_):
+        schema = "t_" + hashlib.sha1(str(target).encode("utf-8")).hexdigest()[:20]
+        with admin.connect() as conn:
+            conn.exec_driver_sql(f'CREATE SCHEMA IF NOT EXISTS "{schema}"')
+        schemas.add(schema)
+        engine = db.make_engine(TEST_DATABASE_URL, schema=schema)
+        opened.append(engine)
+        return engine
+
+    monkeypatch.setattr(gateway_module, "make_engine", engine_for)
+    yield
+    for engine in opened:
+        engine.dispose()
+    with admin.connect() as conn:
+        for schema in schemas:
+            conn.exec_driver_sql(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
+    admin.dispose()
 PATIENT = "SYN-104"
 ENCOUNTER = "ENC-9001"
 
