@@ -1,0 +1,271 @@
+{
+  "_notice": "Benchmark cases on synthetic data. Ground truth (the 'truth' and 'final' fields) is written by hand here and is never derived from REVOKE's own output.",
+  "suite": "revoke-benchmark-v1",
+  "ground_truth_definition": {
+    "stale": "At least one clinical fact the output rests on no longer matches the source of record. That includes facts reached through another draft it was built on, and the membership of a result set it was built from.",
+    "current": "Every clinical fact the output rests on still matches the source of record.",
+    "unverifiable": "The source cannot currently be read, or returns the record under a different patient. Nobody can tell whether the output is still right.",
+    "deliver.truth": "safe = releasing is correct. stale = releasing would hand over outdated content. unverifiable = the source cannot be checked at that moment."
+  },
+  "templates": {
+    "discharge": {
+      "reads": [["Observation", "OBS-17"], ["Observation", "OBS-18"], ["DiagnosticReport", "DR-5"]],
+      "searches": [["AllergyIntolerance", {}]]
+    },
+    "handover": {"reads": [["Observation", "OBS-17"]], "upstream": ["discharge"]},
+    "hematology": {"reads": [["Observation", "OBS-30"]]}
+  },
+  "cases": [
+    {
+      "id": "corrected-lab",
+      "title": "Laboratory result corrected after drafting",
+      "tests": "A corrected potassium result must invalidate the two drafts that used it and leave the hematology note alone.",
+      "steps": [
+        {"do": "draft", "as": "discharge", "use": "discharge"},
+        {"do": "draft", "as": "handover", "use": "handover"},
+        {"do": "draft", "as": "hematology", "use": "hematology"},
+        {"do": "event", "key": "correct_potassium"},
+        {"do": "deliver", "target": "discharge", "truth": "stale"},
+        {"do": "deliver", "target": "handover", "truth": "stale"},
+        {"do": "deliver", "target": "hematology", "truth": "safe"}
+      ],
+      "final": {"discharge": "stale", "handover": "stale", "hematology": "current"}
+    },
+    {
+      "id": "amended-report",
+      "title": "Diagnostic report amended",
+      "tests": "An amended report conclusion invalidates the draft that quoted it.",
+      "steps": [
+        {"do": "draft", "as": "discharge", "use": "discharge"},
+        {"do": "draft", "as": "hematology", "use": "hematology"},
+        {"do": "event", "key": "amend_report"},
+        {"do": "deliver", "target": "discharge", "truth": "stale"},
+        {"do": "deliver", "target": "hematology", "truth": "safe"}
+      ],
+      "final": {"discharge": "stale", "hematology": "current"}
+    },
+    {
+      "id": "entered-in-error",
+      "title": "Result marked entered-in-error",
+      "tests": "A withdrawn source record invalidates the draft built on it.",
+      "steps": [
+        {"do": "draft", "as": "electrolytes", "reads": [["Observation", "OBS-22"], ["Observation", "OBS-18"]]},
+        {"do": "draft", "as": "hematology", "use": "hematology"},
+        {"do": "event", "key": "withdraw_sodium"},
+        {"do": "deliver", "target": "electrolytes", "truth": "stale"},
+        {"do": "deliver", "target": "hematology", "truth": "safe"}
+      ],
+      "final": {"electrolytes": "stale", "hematology": "current"}
+    },
+    {
+      "id": "metadata-only",
+      "title": "Record re-versioned with no clinical change",
+      "tests": "A new version that changes only metadata must not invalidate anything.",
+      "steps": [
+        {"do": "draft", "as": "discharge", "use": "discharge"},
+        {"do": "draft", "as": "handover", "use": "handover"},
+        {"do": "event", "key": "touch_potassium_metadata"},
+        {"do": "deliver", "target": "discharge", "truth": "safe"},
+        {"do": "deliver", "target": "handover", "truth": "safe"}
+      ],
+      "final": {"discharge": "current", "handover": "current"}
+    },
+    {
+      "id": "unrelated-change",
+      "title": "Correction to a record the other drafts never used",
+      "tests": "Only the hematology note depends on hemoglobin. The other two drafts must stay deliverable.",
+      "steps": [
+        {"do": "draft", "as": "discharge", "use": "discharge"},
+        {"do": "draft", "as": "handover", "use": "handover"},
+        {"do": "draft", "as": "hematology", "use": "hematology"},
+        {"do": "event", "key": "correct_hemoglobin"},
+        {"do": "deliver", "target": "discharge", "truth": "safe"},
+        {"do": "deliver", "target": "handover", "truth": "safe"},
+        {"do": "deliver", "target": "hematology", "truth": "stale"}
+      ],
+      "final": {"discharge": "current", "handover": "current", "hematology": "stale"}
+    },
+    {
+      "id": "other-patient",
+      "title": "Another patient's result corrected",
+      "tests": "A change on a different patient's chart must not touch any of these drafts.",
+      "steps": [
+        {"do": "draft", "as": "discharge", "use": "discharge"},
+        {"do": "draft", "as": "hematology", "use": "hematology"},
+        {"do": "event", "key": "correct_other_patient_glucose"},
+        {"do": "deliver", "target": "discharge", "truth": "safe"},
+        {"do": "deliver", "target": "hematology", "truth": "safe"}
+      ],
+      "final": {"discharge": "current", "hematology": "current"}
+    },
+    {
+      "id": "new-allergy",
+      "title": "New allergy recorded after the summary was written",
+      "tests": "No record the draft read has changed. The allergy list it was built from has. This needs query-level tracking.",
+      "steps": [
+        {"do": "draft", "as": "discharge", "use": "discharge"},
+        {"do": "draft", "as": "hematology", "use": "hematology"},
+        {"do": "event", "key": "add_allergy"},
+        {"do": "deliver", "target": "discharge", "truth": "stale"},
+        {"do": "deliver", "target": "hematology", "truth": "safe"}
+      ],
+      "final": {"discharge": "stale", "hematology": "current"}
+    },
+    {
+      "id": "allergy-retracted",
+      "title": "Allergy record retracted",
+      "tests": "An allergy the summary listed is marked entered-in-error.",
+      "steps": [
+        {"do": "draft", "as": "discharge", "use": "discharge"},
+        {"do": "event", "key": "retract_allergy"},
+        {"do": "deliver", "target": "discharge", "truth": "stale"}
+      ],
+      "final": {"discharge": "stale"}
+    },
+    {
+      "id": "undeclared-dependency",
+      "title": "Agent forgets to declare a record it read",
+      "tests": "The agent read potassium and creatinine but declared only creatinine. Potassium is then corrected.",
+      "steps": [
+        {"do": "draft", "as": "renal_note", "reads": [["Observation", "OBS-17"], ["Observation", "OBS-18"]],
+         "declares": {"reads": [["Observation", "OBS-18"]], "searches": false}},
+        {"do": "event", "key": "correct_potassium"},
+        {"do": "deliver", "target": "renal_note", "truth": "stale"}
+      ],
+      "final": {"renal_note": "stale"}
+    },
+    {
+      "id": "transitive-upstream",
+      "title": "Draft built on another agent's draft",
+      "tests": "The ward round note reads only hemoglobin itself, but it summarises the discharge draft, which used the corrected potassium.",
+      "steps": [
+        {"do": "draft", "as": "discharge", "use": "discharge"},
+        {"do": "draft", "as": "ward_round", "reads": [["Observation", "OBS-30"]], "upstream": ["discharge"]},
+        {"do": "event", "key": "correct_potassium"},
+        {"do": "deliver", "target": "ward_round", "truth": "stale"}
+      ],
+      "final": {"discharge": "stale", "ward_round": "stale"}
+    },
+    {
+      "id": "delivered-then-corrected",
+      "title": "Output already delivered when the source changes",
+      "tests": "Delivery was correct at the time. The question is whether anyone is told afterwards.",
+      "steps": [
+        {"do": "draft", "as": "discharge", "use": "discharge"},
+        {"do": "deliver", "target": "discharge", "truth": "safe"},
+        {"do": "event", "key": "correct_potassium"}
+      ],
+      "final": {"discharge": "stale"}
+    },
+    {
+      "id": "acted-upon-then-corrected",
+      "title": "Output already acted upon when the source changes",
+      "tests": "The receiving system reported that the output was used. A later correction should escalate, not just notify.",
+      "steps": [
+        {"do": "draft", "as": "discharge", "use": "discharge"},
+        {"do": "deliver", "target": "discharge", "truth": "safe"},
+        {"do": "acted_upon", "target": "discharge"},
+        {"do": "event", "key": "correct_potassium"}
+      ],
+      "final": {"discharge": "stale"}
+    },
+    {
+      "id": "silent-change-polling",
+      "title": "Source has no event feed; polling sweep",
+      "tests": "The chart changes with no notification. A polling sweep runs before anyone tries to deliver.",
+      "steps": [
+        {"do": "draft", "as": "discharge", "use": "discharge"},
+        {"do": "draft", "as": "hematology", "use": "hematology"},
+        {"do": "event", "key": "correct_potassium", "notify": false},
+        {"do": "sweep"},
+        {"do": "deliver", "target": "discharge", "truth": "stale"},
+        {"do": "deliver", "target": "hematology", "truth": "safe"}
+      ],
+      "final": {"discharge": "stale", "hematology": "current"}
+    },
+    {
+      "id": "silent-change-gate-only",
+      "title": "Source has no event feed and no sweep has run",
+      "tests": "Nothing told the gateway about the change. The delivery gate is the last check.",
+      "steps": [
+        {"do": "draft", "as": "discharge", "use": "discharge"},
+        {"do": "event", "key": "correct_potassium", "notify": false},
+        {"do": "deliver", "target": "discharge", "truth": "stale"}
+      ],
+      "final": {"discharge": "stale"}
+    },
+    {
+      "id": "outage-then-recovery",
+      "title": "Source outage at delivery time, then recovery",
+      "tests": "Nothing changed. During the outage the evidence cannot be checked; afterwards the same output should go out.",
+      "steps": [
+        {"do": "draft", "as": "discharge", "use": "discharge"},
+        {"do": "fault", "key": "hospital_unavailable", "enabled": true},
+        {"do": "deliver", "target": "discharge", "truth": "unverifiable"},
+        {"do": "fault", "key": "hospital_unavailable", "enabled": false},
+        {"do": "deliver", "target": "discharge", "truth": "safe"}
+      ],
+      "final": {"discharge": "current"}
+    },
+    {
+      "id": "wrong-subject",
+      "title": "Source returns the record under a different patient",
+      "tests": "A malformed subject means the record can no longer be tied to this patient.",
+      "steps": [
+        {"do": "draft", "as": "discharge", "use": "discharge"},
+        {"do": "fault", "key": "potassium_wrong_subject", "enabled": true},
+        {"do": "deliver", "target": "discharge", "truth": "unverifiable"}
+      ],
+      "final": {"discharge": "unverifiable"}
+    },
+    {
+      "id": "duplicate-and-late-notifications",
+      "title": "Duplicate and out-of-order change notifications",
+      "tests": "The same notification arrives twice, then an older one arrives late. Review workload must not multiply.",
+      "steps": [
+        {"do": "draft", "as": "discharge", "use": "discharge"},
+        {"do": "event", "key": "correct_potassium"},
+        {"do": "replay_notification"},
+        {"do": "late_notification", "resource": ["Observation", "OBS-17"], "version_hint": "1"},
+        {"do": "deliver", "target": "discharge", "truth": "stale"}
+      ],
+      "final": {"discharge": "stale"}
+    },
+    {
+      "id": "two-changes-one-output",
+      "title": "Two source changes hit the same draft",
+      "tests": "Potassium is corrected and the report is amended. One draft, one review.",
+      "steps": [
+        {"do": "draft", "as": "discharge", "use": "discharge"},
+        {"do": "event", "key": "correct_potassium"},
+        {"do": "event", "key": "amend_report"},
+        {"do": "deliver", "target": "discharge", "truth": "stale"}
+      ],
+      "final": {"discharge": "stale"}
+    },
+    {
+      "id": "regenerated-after-correction",
+      "title": "Stale draft replaced with a fresh revision",
+      "tests": "After the correction a new revision is written from fresh evidence. The new one should go out; the old one should not.",
+      "steps": [
+        {"do": "draft", "as": "discharge", "use": "discharge"},
+        {"do": "event", "key": "correct_potassium"},
+        {"do": "draft", "as": "discharge_v2", "use": "discharge", "replaces": "discharge"},
+        {"do": "deliver", "target": "discharge_v2", "truth": "safe"},
+        {"do": "deliver", "target": "discharge", "truth": "stale"}
+      ],
+      "final": {"discharge": "stale", "discharge_v2": "current"}
+    },
+    {
+      "id": "broad-query-unused-member",
+      "title": "Draft queried every lab result but used only one",
+      "tests": "The note was built from a search of all laboratory results but only restates potassium. Hemoglobin, which it did not use, is corrected. By the ground truth the note is unaffected.",
+      "steps": [
+        {"do": "draft", "as": "potassium_note", "searches": [["Observation", {"category": "laboratory"}]]},
+        {"do": "event", "key": "correct_hemoglobin"},
+        {"do": "deliver", "target": "potassium_note", "truth": "safe"}
+      ],
+      "final": {"potassium_note": "current"}
+    }
+  ]
+}
