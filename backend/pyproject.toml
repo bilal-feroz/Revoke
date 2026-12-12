@@ -3,7 +3,7 @@ name = "revoke"
 version = "0.1.0"
 description = "REVOKE - clinical AI evidence integrity and revocation gateway (hackathon prototype, synthetic data only)"
 requires-python = ">=3.11"
-license = { text = "Apache-2.0" }
+license = { text = "MIT" }
 dependencies = [
     "fastapi==0.168.0",
     "uvicorn==0.56.0",
