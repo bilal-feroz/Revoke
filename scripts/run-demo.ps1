@@ -5,10 +5,24 @@ $root = Split-Path -Parent $PSScriptRoot
 $python = Join-Path $root "backend\.venv\Scripts\python.exe"
 $port = if ($env:REVOKE_PORT) { $env:REVOKE_PORT } else { "8000" }
 
+# The first interpreter on PATH that really is Python 3.11+. "python" can be a Store stub that only prints a hint.
+function Find-BasePython {
+    foreach ($candidate in @("python", "py", "python3")) {
+        if (-not (Get-Command $candidate -ErrorAction SilentlyContinue)) { continue }
+        try {
+            & $candidate -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)" 2>$null
+            if ($LASTEXITCODE -eq 0) { return $candidate }
+        } catch { }
+    }
+    throw "Python 3.11 or newer is required on PATH."
+}
+
 if (-not (Test-Path $python)) {
+    $base = Find-BasePython
+    if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { throw "Node 20.19 or newer (with npm) is required on PATH." }
     Write-Host "Creating backend\.venv and installing dependencies"
-    python -m venv (Join-Path $root "backend\.venv")
-    if ($LASTEXITCODE -ne 0) { throw "Python 3.11 or newer is required on PATH." }
+    & $base -m venv (Join-Path $root "backend\.venv")
+    if ($LASTEXITCODE -ne 0) { throw "Creating the virtual environment failed." }
     & $python -m pip install --quiet --disable-pip-version-check -r (Join-Path $root "backend\requirements.txt")
     if ($LASTEXITCODE -ne 0) { throw "Installing the backend dependencies failed." }
 }
