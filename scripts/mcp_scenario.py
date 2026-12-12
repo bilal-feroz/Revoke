@@ -113,7 +113,8 @@ async def main(base: str) -> int:
               ", ".join(verdict["reason_codes"]))
 
         step(7, "A person approves the new revision (console action, over REST)")
-        await rest.post("/api/session/reviewer")
+        # Taking the reviewer role returns a new signed token; the operator token stays an operator.
+        rest.headers["X-Revoke-Session"] = (await rest.post("/api/session/reviewer")).json()["token"]
         packet = (await rest.post(f"/api/artifacts/{second}/review-packet", json={})).json()
         decided = await rest.post(f"/api/reviews/{packet['review']['review_id']}/decision", json={"decision": "approve", "note": "CLI walkthrough"})
         check("approval recorded", decided.status_code == 200, f"HTTP {decided.status_code}")
