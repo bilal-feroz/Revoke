@@ -239,8 +239,8 @@ def build_router(state: AppState) -> APIRouter:
                 "started_at": state.started_at,
                 "agent_transport": "in-process" if state.agent_server else "streamable-http",
                 "storage": "SQLite in the instance's temporary directory" if hosted else "SQLite file",
-                "note": ("Hosted demo. The workspace lives inside one server instance and starts again whenever the "
-                         "host replaces that instance." if hosted else None),
+                "note": ("Hosted demo with no shared database. Each server instance keeps its own workspace, so what you "
+                         "see can change or start again when the host sends you to another instance." if hosted else None),
             },
             "agent": {"llm_configured": settings.llm_configured, "llm_model": settings.llm_model,
                       "fixture_runner": True, "roles": role_catalog()},

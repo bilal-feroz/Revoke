@@ -48,6 +48,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const hostedRef = useRef(false);
   hostedRef.current = hosted;
   const instance = useRef<string | null>(null);
+  const lastSwitchNotice = useRef(0);
 
   const refresh = useCallback(async () => {
     try {
@@ -55,9 +56,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // A different instance answered: say so instead of letting the workspace change without a word.
       if (instance.current !== null && next.instance !== instance.current) {
         select(null);
-        notify(hostedRef.current
-          ? { tone: "info", title: "The hosted demo restarted", body: "Its workspace lives in memory, so it is back at the start." }
-          : { tone: "info", title: "The gateway restarted" });
+        // On a serverless host this can happen often, so say it at most twice a minute.
+        if (Date.now() - lastSwitchNotice.current > 30_000) {
+          lastSwitchNotice.current = Date.now();
+          notify(hostedRef.current
+            ? { tone: "info", title: "Another server instance answered", body: "Each instance keeps its own workspace, so this view may differ from the last one." }
+            : { tone: "info", title: "The gateway restarted" });
+        }
       }
       instance.current = next.instance;
       setState(next);
