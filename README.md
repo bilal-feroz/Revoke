@@ -10,7 +10,7 @@ An AI agent drafts a discharge note from the chart. An hour later the lab correc
 
 <https://revoke-liard.vercel.app>
 
-A hosted copy on Vercel, for a first look. It has no shared database, so each server instance keeps its own workspace and what you see can change between requests. For the full scenario, run it locally. Details in [docs/deployment.md](docs/deployment.md).
+A hosted copy on Vercel with one shared Postgres database. Everyone with the link uses the same synthetic workspace, so you may see someone else's changes; the reset button in the top right starts it again. Details in [docs/deployment.md](docs/deployment.md).
 
 ## Run it in three minutes
 
@@ -154,7 +154,7 @@ Incomplete or not exercised:
 - **Sandcovery is not connected.** The remote benchmark runner is written but has never run against the live service. Without a key the console says "Sandcovery not connected" and shows the server's message.
 - **The clinical source is a simulator.** The Oracle check proves the adapter can read and project real FHIR responses; the workspace itself never uses them.
 - **Sign-in is simulated.** The reviewer is a demo role switch, not an identity.
-- **The hosted demo has no shared database.** It runs on Vercel with one SQLite file per server instance, so its workspace is not stable. A local run is.
+- **The hosted demo is one shared workspace.** Everyone with the link sees and changes the same synthetic records, and anyone can reset them. It has no sign-in.
 
 More in [docs/limitations.md](docs/limitations.md).
 
