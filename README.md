@@ -6,6 +6,12 @@ An AI agent drafts a discharge note from the chart. An hour later the lab correc
 
 > Prototype for the Agent Stack 48 hackathon. Synthetic data only: every record is fictional and belongs to a fictional hospital. It is not a medical device, holds no certification and is not connected to any real hospital system.
 
+## Live demo
+
+<https://revoke-liard.vercel.app>
+
+A hosted copy on Vercel, for a first look. It has no shared database, so each server instance keeps its own workspace and what you see can change between requests. For the full scenario, run it locally. Details in [docs/deployment.md](docs/deployment.md).
+
 ## Run it in three minutes
 
 No credentials or accounts are needed. You need Python 3.11 or newer and Node 20.19 or newer.
@@ -133,7 +139,7 @@ Method and case list: [docs/benchmark-methodology.md](docs/benchmark-methodology
 
 ## What works and what is incomplete
 
-Works, and is covered by 97 automated tests:
+Works, and is covered by 100 automated tests:
 
 - The full scenario from the console, from a command-line MCP client and from tests
 - Automatic dependency capture, query result-set tracking, transitive invalidation through other drafts
@@ -148,7 +154,7 @@ Incomplete or not exercised:
 - **Sandcovery is not connected.** The remote benchmark runner is written but has never run against the live service. Without a key the console says "Sandcovery not connected" and shows the server's message.
 - **The clinical source is a simulator.** The Oracle check proves the adapter can read and project real FHIR responses; the workspace itself never uses them.
 - **Sign-in is simulated.** The reviewer is a demo role switch, not an identity.
-- **No public deployment.** It runs on one machine with SQLite.
+- **The hosted demo has no shared database.** It runs on Vercel with one SQLite file per server instance, so its workspace is not stable. A local run is.
 
 More in [docs/limitations.md](docs/limitations.md).
 
@@ -161,7 +167,7 @@ Everything is optional. Copy `.env.example` to `.env` to change it. Keys stay on
 | `ANTHROPIC_API_KEY` | Lets agents be driven by Claude instead of the fixed script |
 | `REVOKE_MCP_TOKEN` | Requires `Authorization: Bearer <token>` on `/mcp` |
 | `REVOKE_DEMO_TOKEN` | Requires a token to open a console session |
-| `REVOKE_RECEIPT_SECRET` | HMAC key for delivery receipts. Random per process when unset |
+| `REVOKE_RECEIPT_SECRET` | HMAC key for delivery receipts and console sessions. Random per process when unset |
 | `SANDCOVERY_API_KEY` | Enables the remote benchmark runner |
 
 ## Layout
@@ -173,14 +179,15 @@ backend/app/api         REST API for the console and for hospital-side callers
 backend/app/adapters    synthetic hospital, Oracle sandbox check
 backend/app/agents      demo agents: fixed script or Claude
 backend/app/benchmarks  suite, the two reference workflows, runners
-backend/tests           97 tests
+backend/tests           100 tests
 fixtures                synthetic chart, source events, benchmark cases
 frontend                the console (React, React Flow, Tailwind)
 scripts                 run-demo, test, benchmark, mcp_scenario
-docs                    architecture, tool contracts, threat model, judge guide, benchmark method, limitations
+docs                    architecture, tool contracts, threat model, judge guide, benchmark method, limitations, deployment
+server.py, vercel.json  entry point and build settings for the hosted demo
 ```
 
-Documentation: [judge guide](docs/judge-guide.md) · [architecture](docs/architecture.md) · [tool contracts](docs/tool-contracts.md) · [threat model](docs/threat-model.md) · [benchmark method](docs/benchmark-methodology.md) · [limitations](docs/limitations.md)
+Documentation: [judge guide](docs/judge-guide.md) · [architecture](docs/architecture.md) · [tool contracts](docs/tool-contracts.md) · [threat model](docs/threat-model.md) · [benchmark method](docs/benchmark-methodology.md) · [limitations](docs/limitations.md) · [hosted demo](docs/deployment.md)
 
 ## Licence and notices
 
