@@ -1,0 +1,156 @@
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+@import "tailwindcss";
+
+/*
+  Direction
+  Product    Holds an AI-written clinical draft back when the chart records it rests on change.
+  Character  Exact, sober, watchful.
+  World      A laboratory records office at night: ledger paper, oxblood ink, frosted cabinet glass.
+  Moments    The dependency graph, and the corrected-result diff.
+  Signature  The evidence seal: a short hash stamp beside everything the gateway has fingerprinted.
+*/
+
+@theme {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", monospace;
+
+  /* One ramp, tinted toward oxblood. */
+  --color-ink-950: #0d0607;
+  --color-ink-900: #140a0c;
+  --color-ink-850: #1a0d10;
+  --color-ink-800: #211215;
+  --color-ink-700: #2d1a1e;
+  --color-ink-600: #3d2529;
+
+  --color-text: #f3e9e8;
+  --color-text-2: #c7b3b1;
+  --color-text-3: #927c7a;
+
+  /* The one accent. */
+  --color-maroon-700: #7d1a2c;
+  --color-maroon-600: #96203a;
+  --color-maroon-500: #b02a41;
+  --color-maroon-300: #e29aa6;
+
+  /* Meaning only. Kept apart from the accent in hue: sage, amber, vermilion. */
+  --color-current: #7cc4a1;
+  --color-hold: #dba64e;
+  --color-stale: #f0704f;
+
+  --color-line: rgb(255 232 234 / 0.09);
+  --color-line-strong: rgb(255 232 234 / 0.16);
+
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 28px;
+
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-panel: 16px;
+
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--color-ink-950);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  font-feature-settings: "tnum" 1;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* The backdrop the glass sits on: one hue falling away into the dark, ruled like a ledger. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    repeating-linear-gradient(0deg, rgb(255 232 234 / 0.022) 0 1px, transparent 1px 32px),
+    linear-gradient(158deg, #3a1019 0%, #230b11 30%, #140a0c 62%, #0d0607 100%);
+}
+.backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(125 26 44 / 0.28) 0, transparent 38%);
+}
+
+/* Frosted glass. Depth comes from the blur, a hairline and a lit top edge. Nothing glows. */
+.glass {
+  background-color: rgb(255 236 238 / 0.042);
+  border: 1px solid var(--color-line);
+  box-shadow: inset 0 1px 0 rgb(255 240 242 / 0.06);
+  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+}
+.glass-raised {
+  background-color: rgb(255 236 238 / 0.075);
+  border: 1px solid var(--color-line-strong);
+  box-shadow: inset 0 1px 0 rgb(255 240 242 / 0.09);
+  backdrop-filter: blur(26px) saturate(140%);
+  -webkit-backdrop-filter: blur(26px) saturate(140%);
+}
+.glass-inset {
+  background-color: rgb(13 6 7 / 0.42);
+  border: 1px solid var(--color-line);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass { background-color: rgb(33 18 21 / 0.94); }
+  .glass-raised { background-color: rgb(45 26 30 / 0.96); }
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-feature-settings: "tnum" 1, "zero" 1;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-maroon-300);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+button { font: inherit; color: inherit; }
+button:not(:disabled) { cursor: pointer; }
+
+::selection { background: rgb(176 42 65 / 0.55); }
+
+* { scrollbar-width: thin; scrollbar-color: rgb(255 232 234 / 0.16) transparent; }
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.rise { animation: rise 200ms var(--ease-out) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
+
+/* React Flow, set into the same world. */
+.react-flow { --xy-background-color: transparent; --xy-edge-stroke-default: rgb(255 232 234 / 0.2); --xy-edge-stroke-width-default: 1.25; --xy-attribution-background-color-default: transparent; }
+.react-flow__attribution { display: none; }
+.react-flow__node { cursor: pointer; }
+.react-flow__handle { opacity: 0; pointer-events: none; }
+.react-flow__controls { box-shadow: none; border: 1px solid var(--color-line); border-radius: var(--radius-control); overflow: hidden; }
+.react-flow__controls-button { background: rgb(26 13 16 / 0.9); border-bottom: 1px solid var(--color-line); fill: var(--color-text-2); width: 28px; height: 28px; }
+.react-flow__controls-button:hover { background: var(--color-ink-700); }
+.react-flow__edge-path { transition: stroke 200ms var(--ease-out), opacity 200ms var(--ease-out); }
