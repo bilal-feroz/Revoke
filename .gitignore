@@ -30,3 +30,6 @@ Thumbs.db
 
 # Copy prepared for the author's review. Not published.
 docs/drafts/
+
+# Vercel project link (local only)
+.vercel/
