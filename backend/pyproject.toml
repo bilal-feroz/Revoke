@@ -1,0 +1,25 @@
+[project]
+name = "revoke"
+version = "0.1.0"
+description = "REVOKE - clinical AI evidence integrity and revocation gateway (hackathon prototype, synthetic data only)"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "fastapi==0.168.0",
+    "uvicorn==0.56.0",
+    "pydantic==2.14.4",
+    "sqlalchemy==2.1.10",
+    "httpx==0.29.0",
+    "mcp==2.3.0",
+    "anthropic==2.20.0",
+]
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.uv]
+package = false

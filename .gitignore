@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Node
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# Runtime state (SQLite, benchmark output, exports)
+backend/var/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# Secrets and local config
+.env
+.env.local
+*.pem
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.claude/
