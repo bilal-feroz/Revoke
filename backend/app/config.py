@@ -43,6 +43,8 @@ class Settings:
     frontend_dist: Path = field(default=REPO_ROOT / "frontend" / "dist")
     # True on a serverless host: read-only code directory, no local port, more than one instance possible.
     hosted: bool = False
+    # A Postgres URL. When set, it replaces the SQLite file, and every server instance shares one store.
+    database_url: str | None = field(default=None, repr=False)
 
     @property
     def mcp_url(self) -> str:
@@ -60,6 +62,11 @@ def load_settings() -> Settings:
     # A serverless host only lets us write to its temporary directory, and that is per instance.
     default_db = (Path(tempfile.gettempdir()) / "revoke" / "revoke.sqlite") if hosted else (REPO_ROOT / "backend" / "var" / "revoke.sqlite")
     db_path = Path(os.environ.get("REVOKE_DB_PATH") or default_db)
+    database_url = os.environ.get("REVOKE_DATABASE_URL") or None
+    if database_url is None and hosted:
+        # The names a host's own Postgres add-on injects. Only read on the host, so a DATABASE_URL that
+        # happens to be set in a developer's shell for some other project is never touched.
+        database_url = os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or None
     if not db_path.is_absolute():
         db_path = REPO_ROOT / db_path
     secret = os.environ.get("REVOKE_RECEIPT_SECRET") or secrets.token_hex(32)
@@ -77,4 +84,5 @@ def load_settings() -> Settings:
         llm_model=os.environ.get("REVOKE_LLM_MODEL", "claude-opus-5-5"),
         sandcovery_api_key=os.environ.get("SANDCOVERY_API_KEY") or None,
         hosted=hosted,
+        database_url=database_url,
     )

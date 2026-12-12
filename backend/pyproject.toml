@@ -12,6 +12,7 @@ dependencies = [
     "httpx==0.29.0",
     "mcp==2.3.0",
     "anthropic==2.20.0",
+    "psycopg[binary]==3.3.10",
 ]
 
 [dependency-groups]

@@ -22,8 +22,11 @@ from .errors import DomainError
 
 class Gateway:
     def __init__(self, settings: Settings, *, db_path: Path | None = None, engine: Engine | None = None):
+        """An explicit ``db_path`` always means a private SQLite file (the benchmark suite relies on that)."""
         self.settings = settings
-        self.engine = engine or make_engine(db_path or settings.db_path)
+        self.engine = engine or make_engine(db_path or settings.database_url or settings.db_path)
+        # True when other server instances may be reading and writing the same store.
+        self.shared_store = self.engine.dialect.name == "postgresql"
         init_schema(self.engine)
         self.Session = make_session_factory(self.engine)
         self._stats: dict[str, SourceStats] = {}
