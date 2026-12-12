@@ -8,11 +8,15 @@ role. Human approval lives here and nowhere else: there is no MCP tool for it.
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
+import hashlib
+import hmac
 import json
 import secrets
 import time
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Callable, Literal
 
 import anyio
 from fastapi import APIRouter, Depends, Request
@@ -63,11 +67,51 @@ class RateLimiter:
         self.stamps.append(now)
 
 
+SESSION_TTL_SECONDS = 24 * 3600
+STREAM_SECONDS_WHEN_HOSTED = 50
+
+
+class SessionTokens:
+    """Console sessions as signed tokens.
+
+    Nothing is kept in memory, so any instance holding the same secret can check a token. The role is part
+    of the token: taking the reviewer role returns a new token instead of changing the old one.
+    """
+
+    def __init__(self, secret: bytes):
+        self._key = hmac.new(secret, b"revoke console session v1", hashlib.sha256).digest()
+
+    def _sign(self, body: str) -> str:
+        digest = hmac.new(self._key, body.encode("ascii", "replace"), hashlib.sha256).digest()
+        return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+
+    def issue(self, role: str) -> str:
+        claims = {"role": role, "iat": int(time.time()), "nonce": secrets.token_urlsafe(9)}
+        body = base64.urlsafe_b64encode(json.dumps(claims, separators=(",", ":")).encode("utf-8")).decode("ascii").rstrip("=")
+        return f"{body}.{self._sign(body)}"
+
+    def read(self, token: str) -> dict | None:
+        body, _, signature = token.partition(".")
+        if not body or not signature or len(token) > 400:
+            return None
+        if not hmac.compare_digest(signature.encode("utf-8"), self._sign(body).encode("ascii")):
+            return None
+        try:
+            claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+            fresh = time.time() - float(claims["iat"]) <= SESSION_TTL_SECONDS
+        except (ValueError, KeyError, TypeError, binascii.Error):
+            return None
+        return claims if fresh and claims.get("role") in ("operator", "reviewer") else None
+
+
 @dataclass
 class AppState:
     gw: Gateway
     settings: Settings
-    sessions: dict[str, dict] = field(default_factory=dict)
+    # Returns an MCP server for the demo agents to reach in-process. None means "use the HTTP endpoint".
+    agent_server: Callable[[], Any] | None = None
+    instance_id: str = field(default_factory=lambda: secrets.token_hex(4))
+    started_at: str = field(default_factory=now_iso)
     agent_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(40, 60))
     outbound_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(6, 60))
     benchmark_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -136,12 +180,23 @@ def build_router(state: AppState) -> APIRouter:
     router = APIRouter(prefix="/api")
 
     # ------------------------------------------------------------------ sessions
+    tokens = SessionTokens(settings.receipt_secret)
+
     def session_of(request: Request) -> dict:
-        token = request.headers.get("x-revoke-session", "")
-        session = state.sessions.get(token)
-        if session is None:
+        claims = tokens.read(request.headers.get("x-revoke-session", ""))
+        if claims is None:
             raise DomainError("NOT_AUTHORIZED", "A console session is required for this action.")
-        return session
+        return {"reviewer": claims["role"] == "reviewer"}
+
+    def agent_target() -> Any:
+        return state.agent_server() if state.agent_server else settings.mcp_url
+
+    def public_mcp_url(request: Request) -> str:
+        if not settings.hosted:
+            return settings.mcp_url
+        host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+        scheme = (request.headers.get("x-forwarded-proto") or "https").split(",")[0].strip()
+        return f"{scheme}://{host}/mcp"
 
     def reviewer_of(request: Request) -> dict:
         session = session_of(request)
@@ -153,16 +208,12 @@ def build_router(state: AppState) -> APIRouter:
     async def create_session(body: SessionBody) -> dict:
         if settings.demo_token and not secrets.compare_digest(body.demo_token or "", settings.demo_token):
             raise DomainError("NOT_AUTHORIZED", "This demo instance needs an access token.")
-        if len(state.sessions) > 500:
-            state.sessions.clear()
-        token = secrets.token_urlsafe(24)
-        state.sessions[token] = {"created_at": now_iso(), "reviewer": False}
-        return {"token": token, "role": "operator"}
+        return {"token": tokens.issue("operator"), "role": "operator"}
 
     @router.post("/session/reviewer")
-    async def assume_reviewer(session: dict = Depends(session_of)) -> dict:
-        session["reviewer"] = True
-        return {"role": "reviewer", "reviewer_id": REVIEWER_ID,
+    async def assume_reviewer(_: dict = Depends(session_of)) -> dict:
+        """Returns a new token that carries the reviewer role. The caller's old token stays an operator."""
+        return {"token": tokens.issue("reviewer"), "role": "reviewer", "reviewer_id": REVIEWER_ID,
                 "note": "Simulated clinician reviewer for the synthetic demo. Not a real identity."}
 
     # ------------------------------------------------------------------ health and runtime
@@ -174,13 +225,23 @@ def build_router(state: AppState) -> APIRouter:
                 "mcp_sdk": version("mcp"), "source_mode": "synthetic"}
 
     @router.get("/runtime")
-    async def runtime() -> dict:
+    async def runtime(request: Request) -> dict:
         from ..benchmarks import sandcovery
 
+        hosted = settings.hosted
         return {
             "workspace_id": WS,
-            "mcp": {"transport": "streamable-http", "url": settings.mcp_url, "tools": list(TOOL_NAMES),
-                    "stdio_command": "python -m app.mcp.stdio"},
+            "mcp": {"transport": "streamable-http", "url": public_mcp_url(request), "tools": list(TOOL_NAMES),
+                    "stdio_command": "python -m app.mcp.stdio", "sessions": "stateless" if hosted else "stateful"},
+            "hosting": {
+                "mode": "serverless" if hosted else "local",
+                "instance": state.instance_id,
+                "started_at": state.started_at,
+                "agent_transport": "in-process" if state.agent_server else "streamable-http",
+                "storage": "SQLite in the instance's temporary directory" if hosted else "SQLite file",
+                "note": ("Hosted demo. The workspace lives inside one server instance and starts again whenever the "
+                         "host replaces that instance." if hosted else None),
+            },
             "agent": {"llm_configured": settings.llm_configured, "llm_model": settings.llm_model,
                       "fixture_runner": True, "roles": role_catalog()},
             "access": {"demo_token_required": bool(settings.demo_token)},
@@ -193,7 +254,9 @@ def build_router(state: AppState) -> APIRouter:
     @router.get("/demo/state")
     async def demo_state() -> dict:
         with gw.ctx(WS, "console") as ctx:
-            return scenario.state_view(ctx)
+            view = scenario.state_view(ctx)
+        view["instance"] = state.instance_id
+        return view
 
     @router.post("/demo/reset")
     async def demo_reset(_: dict = Depends(session_of)) -> dict:
@@ -222,7 +285,7 @@ def build_router(state: AppState) -> APIRouter:
                                                "Use the fixture runner, or set ANTHROPIC_API_KEY and restart.")
         state.agent_limiter.take()
         return await run_agent(
-            settings, settings.mcp_url, body.role, mode=body.mode, workspace_id=WS,
+            settings, agent_target(), body.role, mode=body.mode, workspace_id=WS,
             patient_id=scenario.DEMO_PATIENT, encounter_id=scenario.DEMO_ENCOUNTER,
             upstream_artifact_id=_upstream_for(body.role),
         )
@@ -333,7 +396,7 @@ def build_router(state: AppState) -> APIRouter:
             raise DomainError("INVALID_INPUT", "No Claude API credentials are configured on the server.")
         state.agent_limiter.take()
         return await run_agent(
-            settings, settings.mcp_url, role_key, mode=body.mode, workspace_id=WS, patient_id=patient_id,
+            settings, agent_target(), role_key, mode=body.mode, workspace_id=WS, patient_id=patient_id,
             encounter_id=encounter_id, upstream_artifact_id=_upstream_for(role_key), prior_artifact_id=artifact_id,
         )
 
@@ -397,7 +460,7 @@ def build_router(state: AppState) -> APIRouter:
 
     @router.get("/events")
     async def events(after: int = 0) -> dict:
-        return {"events": _events_after(max(after, 0)), "last_id": _last_event_id()}
+        return {"events": _events_after(max(after, 0)), "last_id": _last_event_id(), "instance": state.instance_id}
 
     @router.get("/events/stream")
     async def events_stream(request: Request) -> StreamingResponse:
@@ -406,7 +469,9 @@ def build_router(state: AppState) -> APIRouter:
         async def stream():
             last = -1
             idle = 0.0
-            while not await request.is_disconnected():
+            # A serverless host bills for every second a stream stays open, so it ends early there; the console polls instead.
+            deadline = time.monotonic() + STREAM_SECONDS_WHEN_HOSTED if settings.hosted else None
+            while not await request.is_disconnected() and (deadline is None or time.monotonic() < deadline):
                 current = _last_event_id()
                 if current != last:
                     last = current

@@ -53,7 +53,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     scenario.ensure_workspace(gw)
 
     mcp_server = build_mcp_server(gw)
-    mcp_app = mcp_server.streamable_http_app(streamable_http_path=MCP_PATH, host=settings.host)
+    if settings.hosted:
+        # Behind a serverless host: the public hostname is not localhost, and consecutive requests may reach
+        # different instances, so every MCP request stands alone (no session kept in memory).
+        mcp_app = mcp_server.streamable_http_app(streamable_http_path=MCP_PATH, host="0.0.0.0",
+                                                 stateless_http=True, json_response=True)
+    else:
+        mcp_app = mcp_server.streamable_http_app(streamable_http_path=MCP_PATH, host=settings.host)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -91,7 +97,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                              "remediation": "Correct the listed fields and retry.", "detail": {"fields": problems}}},
         )
 
-    app.include_router(build_router(AppState(gw=gw, settings=settings)))
+    # A hosted instance has no local port to call itself on, so its demo agents reach an MCP server in-process.
+    agent_server = (lambda: build_mcp_server(gw)) if settings.hosted else None
+    app.include_router(build_router(AppState(gw=gw, settings=settings, agent_server=agent_server)))
 
     # The MCP endpoint is served by the SDK's own ASGI handler; its session manager runs in our lifespan.
     app.router.routes.extend(mcp_app.routes)

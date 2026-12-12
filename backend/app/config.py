@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import secrets
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -40,6 +41,8 @@ class Settings:
     fixtures_dir: Path = field(default=REPO_ROOT / "fixtures")
     var_dir: Path = field(default=REPO_ROOT / "backend" / "var")
     frontend_dist: Path = field(default=REPO_ROOT / "frontend" / "dist")
+    # True on a serverless host: read-only code directory, no local port, more than one instance possible.
+    hosted: bool = False
 
     @property
     def mcp_url(self) -> str:
@@ -53,7 +56,10 @@ class Settings:
 
 def load_settings() -> Settings:
     _load_dotenv()
-    db_path = Path(os.environ.get("REVOKE_DB_PATH") or (REPO_ROOT / "backend" / "var" / "revoke.sqlite"))
+    hosted = (os.environ.get("REVOKE_HOSTED") or "").strip().lower() in ("1", "true", "yes")
+    # A serverless host only lets us write to its temporary directory, and that is per instance.
+    default_db = (Path(tempfile.gettempdir()) / "revoke" / "revoke.sqlite") if hosted else (REPO_ROOT / "backend" / "var" / "revoke.sqlite")
+    db_path = Path(os.environ.get("REVOKE_DB_PATH") or default_db)
     if not db_path.is_absolute():
         db_path = REPO_ROOT / db_path
     secret = os.environ.get("REVOKE_RECEIPT_SECRET") or secrets.token_hex(32)
@@ -70,4 +76,5 @@ def load_settings() -> Settings:
         anthropic_auth_token=os.environ.get("ANTHROPIC_AUTH_TOKEN") or None,
         llm_model=os.environ.get("REVOKE_LLM_MODEL", "claude-opus-5-5"),
         sandcovery_api_key=os.environ.get("SANDCOVERY_API_KEY") or None,
+        hosted=hosted,
     )

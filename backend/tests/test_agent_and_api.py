@@ -1,5 +1,6 @@
 """The agent driver, the REST API, and the whole judge scenario over real HTTP."""
 import asyncio
+import base64
 import dataclasses
 import json
 import socket
@@ -134,6 +135,59 @@ def test_demo_token_gates_session_creation(tmp_path):
         assert client.post("/api/session", json={"demo_token": "let-me-in"}).status_code == 200
 
 
+def test_session_tokens_are_signed_and_work_on_any_instance_with_the_same_secret(tmp_path):
+    base = dataclasses.replace(load_settings(), receipt_secret=b"shared-secret", demo_token=None, mcp_token=None)
+    with TestClient(create_app(dataclasses.replace(base, db_path=tmp_path / "a.sqlite"))) as first:
+        op = {"X-Revoke-Session": first.post("/api/session", json={}).json()["token"]}
+        reviewer = {"X-Revoke-Session": first.post("/api/session/reviewer", headers=op).json()["token"]}
+    decision = ("/api/reviews/rev_none/decision", {"decision": "approve"})
+
+    # A second instance never saw these sessions being opened. It trusts the signature, and the role inside it.
+    with TestClient(create_app(dataclasses.replace(base, db_path=tmp_path / "b.sqlite"))) as second:
+        assert second.post("/api/demo/reset", headers=op).status_code == 200
+        assert second.post(decision[0], json=decision[1], headers=op).status_code == 401
+        assert second.post(decision[0], json=decision[1], headers=reviewer).json()["error"]["code"] == "REVIEW_NOT_FOUND"
+
+        body, _, signature = op["X-Revoke-Session"].partition(".")
+        claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+        promoted = base64.urlsafe_b64encode(json.dumps({**claims, "role": "reviewer"}).encode()).decode().rstrip("=")
+        for forged in (f"{promoted}.{signature}", f"{body}.{signature[:-2]}xx", body, "", "not-a-token"):
+            assert second.post(decision[0], json=decision[1], headers={"X-Revoke-Session": forged}).status_code == 401, forged
+
+    with TestClient(create_app(dataclasses.replace(base, db_path=tmp_path / "c.sqlite", receipt_secret=b"another-secret"))) as third:
+        assert third.post("/api/demo/reset", headers=op).status_code == 401
+
+
+def test_hosted_mode_keeps_nothing_between_requests_that_another_instance_would_need(tmp_path):
+    settings = dataclasses.replace(load_settings(), db_path=tmp_path / "hosted.sqlite", receipt_secret=b"test-secret",
+                                   demo_token=None, mcp_token=None, hosted=True)
+    with TestClient(create_app(settings), base_url="https://demo.example") as client:
+        runtime = client.get("/api/runtime").json()
+        assert runtime["hosting"]["mode"] == "serverless" and runtime["hosting"]["note"]
+        assert runtime["mcp"] | {"tools": []} == {"transport": "streamable-http", "url": "https://demo.example/mcp", "tools": [],
+                                                  "stdio_command": "python -m app.mcp.stdio", "sessions": "stateless"}
+        assert client.get("/api/demo/state").json()["instance"] == runtime["hosting"]["instance"] == client.get("/api/events").json()["instance"]
+
+        # The demo agent has no local port to call, so it reaches the MCP server in-process and says so.
+        run = client.post("/api/demo/run-agent", json={"role": "hematology_note", "mode": "fixture"}, headers=operator(client)).json()
+        assert run["ok"] and run["transport"] == "in-process" and run["mcp_calls"] >= 3, run
+
+        # An outside MCP client: each request stands alone, under a public Host header, with no session id.
+        headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+        listed = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}, headers=headers)
+        assert listed.status_code == 200 and "mcp-session-id" not in listed.headers, listed.text
+        assert len(listed.json()["result"]["tools"]) == 10
+        begun = client.post("/mcp", headers=headers, json={"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+            "name": "revoke_begin_run", "arguments": {"workspace_id": scenario.DEMO_WORKSPACE, "patient_id": "SYN-104",
+                                                      "agent_id": "outside-client", "purpose": "hosted_check"}}})
+        assert begun.json()["result"]["structuredContent"]["ok"] is True, begun.text
+
+
+def test_local_mode_reports_itself_as_local(api):
+    hosting = api.get("/api/runtime").json()["hosting"]
+    assert hosting["mode"] == "local" and hosting["agent_transport"] == "streamable-http" and hosting["note"] is None
+
+
 def test_mcp_endpoint_can_be_put_behind_a_bearer_token(tmp_path):
     settings = dataclasses.replace(load_settings(), db_path=tmp_path / "mcp.sqlite", mcp_token="agent-host-token")
     with TestClient(create_app(settings)) as client:
@@ -199,7 +253,8 @@ def test_judge_scenario_end_to_end_over_http_and_streamable_mcp(live):
     review = next(r for r in live.get("/api/reviews").json()["reviews"] if r["artifact_id"] == fresh["artifact_id"] and r["state"] == "OPEN")
     decision_url = f"/api/reviews/{review['review_id']}/decision"
     assert live.post(decision_url, json={"decision": "approve"}, headers=headers).status_code == 401  # operator is not a reviewer
-    live.post("/api/session/reviewer", headers=headers)
+    assert live.post("/api/session/reviewer").status_code == 401  # the role is only given to an open session
+    headers = {"X-Revoke-Session": live.post("/api/session/reviewer", headers=headers).json()["token"]}
     assert live.post(decision_url, json={"decision": "approve"}, headers=headers).json()["review_state"] == "APPROVED"
     released = live.post(f"/api/artifacts/{fresh['artifact_id']}/deliver", json={}, headers=headers).json()
     check = live.post("/api/gate/check-receipt", json={"delivery_id": released["delivery_id"], "receipt": released["receipt"]}).json()
