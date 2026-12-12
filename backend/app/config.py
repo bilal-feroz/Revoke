@@ -34,6 +34,7 @@ class Settings:
     mcp_token: str | None
     allowed_origins: tuple[str, ...]
     anthropic_api_key: str | None
+    anthropic_auth_token: str | None
     llm_model: str
     sandcovery_api_key: str | None
     fixtures_dir: Path = field(default=REPO_ROOT / "fixtures")
@@ -46,7 +47,8 @@ class Settings:
 
     @property
     def llm_configured(self) -> bool:
-        return bool(self.anthropic_api_key)
+        """True when the Anthropic SDK has an explicit credential to use. Values are never exposed."""
+        return bool(self.anthropic_api_key or self.anthropic_auth_token)
 
 
 def load_settings() -> Settings:
@@ -65,6 +67,7 @@ def load_settings() -> Settings:
         mcp_token=os.environ.get("REVOKE_MCP_TOKEN") or None,
         allowed_origins=tuple(o.strip() for o in origins.split(",") if o.strip()),
         anthropic_api_key=os.environ.get("ANTHROPIC_API_KEY") or None,
+        anthropic_auth_token=os.environ.get("ANTHROPIC_AUTH_TOKEN") or None,
         llm_model=os.environ.get("REVOKE_LLM_MODEL", "claude-opus-5-5"),
         sandcovery_api_key=os.environ.get("SANDCOVERY_API_KEY") or None,
     )
