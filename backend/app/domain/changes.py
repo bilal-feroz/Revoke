@@ -85,7 +85,7 @@ def _as_int(value: str | None) -> int | None:
 # --------------------------------------------------------------------------- impact propagation
 def _open_review(ctx: Ctx, artifact_id: str) -> Review | None:
     return ctx.s.scalars(
-        select(Review).where(Review.artifact_id == artifact_id, Review.state == "OPEN").limit(1)
+        select(Review).where(Review.artifact_id == artifact_id, Review.state == "OPEN").order_by(Review.seq).limit(1)
     ).first()
 
 
@@ -144,7 +144,7 @@ def _apply_impact(
             )
 
     # Copies that already left the gateway cannot be recalled. Make sure they are not forgotten.
-    deliveries = ctx.s.scalars(select(Delivery).where(Delivery.artifact_id == artifact.artifact_id)).all()
+    deliveries = ctx.s.scalars(select(Delivery).where(Delivery.artifact_id == artifact.artifact_id).order_by(Delivery.seq)).all()
     for delivery in deliveries:
         event_id = event.event_id if event else None
         existing = ctx.s.scalars(
@@ -197,7 +197,7 @@ def propagate(ctx: Ctx, event: SourceEvent | None, seeds: list[tuple]) -> list[s
         downstream = ctx.s.scalars(
             select(Dependency).where(
                 Dependency.workspace_id == ctx.ws, Dependency.upstream_artifact_id == artifact.artifact_id
-            )
+            ).order_by(Dependency.id)
         ).all()
         for edge in downstream:
             child = get_artifact(ctx, edge.artifact_id)
@@ -211,6 +211,7 @@ def propagate(ctx: Ctx, event: SourceEvent | None, seeds: list[tuple]) -> list[s
 def _artifacts_depending_on_evidence(ctx: Ctx, evidence_id: str) -> list[Artifact]:
     ids = ctx.s.scalars(
         select(Dependency.artifact_id).where(Dependency.workspace_id == ctx.ws, Dependency.evidence_id == evidence_id)
+        .order_by(Dependency.id)
     ).all()
     return [a for a in (get_artifact(ctx, i) for i in dict.fromkeys(ids)) if a is not None]
 
@@ -218,6 +219,7 @@ def _artifacts_depending_on_evidence(ctx: Ctx, evidence_id: str) -> list[Artifac
 def _artifacts_depending_on_query(ctx: Ctx, query_id: str) -> list[Artifact]:
     ids = ctx.s.scalars(
         select(Dependency.artifact_id).where(Dependency.workspace_id == ctx.ws, Dependency.query_id == query_id)
+        .order_by(Dependency.id)
     ).all()
     return [a for a in (get_artifact(ctx, i) for i in dict.fromkeys(ids)) if a is not None]
 
@@ -286,6 +288,7 @@ def mark_source_unverifiable(ctx: Ctx, head: SourceHead, failure: str, cause: st
             ctx.audit("ARTIFACT_UNVERIFIED", artifact.artifact_id, reason=failure)
         for edge in ctx.s.scalars(
             select(Dependency).where(Dependency.workspace_id == ctx.ws, Dependency.upstream_artifact_id == artifact.artifact_id)
+            .order_by(Dependency.id)
         ).all():
             child = get_artifact(ctx, edge.artifact_id)
             if child is not None:
@@ -652,7 +655,7 @@ def requery(ctx: Ctx, resource_type: str, patient_id: str, event: SourceEvent | 
             QuerySnapshot.patient_id == patient_id,
             QuerySnapshot.resource_type == resource_type,
             QuerySnapshot.status == "CURRENT",
-        )
+        ).order_by(QuerySnapshot.seq)
     ).all()
     impacted: list[str] = []
     for query in queries:
@@ -725,7 +728,7 @@ def sweep(ctx: Ctx, limit: int = 500) -> dict:
     """Polling fallback for sources with no event feed: re-read every tracked record and query."""
     t0 = time.perf_counter()
     requests_before = ctx.adapter.stats.total
-    heads = ctx.s.scalars(select(SourceHead).where(SourceHead.workspace_id == ctx.ws).limit(limit)).all()
+    heads = ctx.s.scalars(select(SourceHead).where(SourceHead.workspace_id == ctx.ws).order_by(SourceHead.id).limit(limit)).all()
     events: list[str] = []
     impacted: list[str] = []
     unverified: list[str] = []
@@ -738,7 +741,8 @@ def sweep(ctx: Ctx, limit: int = 500) -> dict:
             events.append(seen.event.event_id)
             impacted += [a for a in seen.impacted if a not in impacted]
     queries = ctx.s.scalars(
-        select(QuerySnapshot).where(QuerySnapshot.workspace_id == ctx.ws, QuerySnapshot.status == "CURRENT").limit(limit)
+        select(QuerySnapshot).where(QuerySnapshot.workspace_id == ctx.ws, QuerySnapshot.status == "CURRENT")
+        .order_by(QuerySnapshot.seq).limit(limit)
     ).all()
     for query in queries:
         if query.status != "CURRENT":

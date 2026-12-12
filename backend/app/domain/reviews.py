@@ -16,7 +16,7 @@ from .errors import DomainError
 
 def get_or_create_review(ctx: Ctx, artifact: Artifact) -> Review:
     review = ctx.s.scalars(
-        select(Review).where(Review.artifact_id == artifact.artifact_id, Review.state == "OPEN").limit(1)
+        select(Review).where(Review.artifact_id == artifact.artifact_id, Review.state == "OPEN").order_by(Review.seq).limit(1)
     ).first()
     if review is None:
         kind = "IMPACT_REVIEW" if artifact.evidence_state in ("STALE", "UNVERIFIED") else "DRAFT_APPROVAL"
@@ -208,7 +208,8 @@ def review_packet(ctx: Ctx, artifact_id: str) -> dict:
                 upstream_refs.append(artifacts.artifact_summary(ctx, parent))
 
     replacement = ctx.s.scalars(
-        select(Artifact).where(Artifact.workspace_id == ctx.ws, Artifact.supersedes_artifact_id == artifact.artifact_id).limit(1)
+        select(Artifact).where(Artifact.workspace_id == ctx.ws, Artifact.supersedes_artifact_id == artifact.artifact_id)
+        .order_by(Artifact.seq).limit(1)
     ).first()
     state, reasons = artifacts.stored_state(ctx, artifact)
     return {

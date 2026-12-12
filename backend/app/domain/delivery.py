@@ -99,7 +99,7 @@ def check_receipt(ctx: Ctx, delivery_id: str, receipt: str, content_sha256: str 
     content_ok = content_sha256 is None or hmac.compare_digest(delivery.content_sha256, str(content_sha256))
     revoked = artifact.evidence_state != "CURRENT"
     open_notices = ctx.s.scalars(
-        select(Notice).where(Notice.delivery_id == delivery.delivery_id, Notice.state == "OPEN")
+        select(Notice).where(Notice.delivery_id == delivery.delivery_id, Notice.state == "OPEN").order_by(Notice.seq)
     ).all()
     return {
         "delivery_id": delivery.delivery_id,
@@ -128,6 +128,7 @@ def record_acted_upon(ctx: Ctx, delivery_id: str, actor: str, note: str | None =
         # If the evidence already moved, an open recipient notice is no longer enough.
         for notice in ctx.s.scalars(
             select(Notice).where(Notice.delivery_id == delivery.delivery_id, Notice.state == "OPEN", Notice.kind == "RECIPIENT_NOTICE")
+            .order_by(Notice.seq)
         ).all():
             notice.kind = "ESCALATION"
             notice.assigned_role = changes.ESCALATION_ROLE

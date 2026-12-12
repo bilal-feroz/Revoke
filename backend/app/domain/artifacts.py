@@ -290,7 +290,7 @@ def register_artifact(
 
     if prior is not None:
         prior.evidence_state = "SUPERSEDED"
-        for review in ctx.s.scalars(select(Review).where(Review.artifact_id == prior.artifact_id, Review.state == "OPEN")).all():
+        for review in ctx.s.scalars(select(Review).where(Review.artifact_id == prior.artifact_id, Review.state == "OPEN").order_by(Review.seq)).all():
             review.state = "CLOSED"
             review.disposition = "REPLACED"
             review.reviewed_at = now_iso()
@@ -302,7 +302,7 @@ def register_artifact(
         ctx.s.flush()
         # Work derived from the superseded revision is no longer built on the latest text.
         seeds = []
-        for edge in ctx.s.scalars(select(Dependency).where(Dependency.workspace_id == ctx.ws, Dependency.upstream_artifact_id == prior.artifact_id)).all():
+        for edge in ctx.s.scalars(select(Dependency).where(Dependency.workspace_id == ctx.ws, Dependency.upstream_artifact_id == prior.artifact_id).order_by(Dependency.id)).all():
             child = changes.get_artifact(ctx, edge.artifact_id)
             if child is not None and child.artifact_id != artifact.artifact_id and child.evidence_state in ("CURRENT", "UNVERIFIED"):
                 seeds.append((child, "UPSTREAM_SUPERSEDED", prior.artifact_id, artifact.artifact_id, [prior.artifact_id, child.artifact_id]))
@@ -351,7 +351,7 @@ def artifact_summary(ctx: Ctx, artifact: Artifact) -> dict:
 
 
 def source_refs_for(ctx: Ctx, evidence_ids: list[str]) -> list[dict]:
-    rows = ctx.s.scalars(select(EvidenceSnapshot).where(EvidenceSnapshot.evidence_id.in_(evidence_ids))).all() if evidence_ids else []
+    rows = ctx.s.scalars(select(EvidenceSnapshot).where(EvidenceSnapshot.evidence_id.in_(evidence_ids)).order_by(EvidenceSnapshot.seq)).all() if evidence_ids else []
     out = []
     for snapshot in rows:
         head = ctx.s.scalars(

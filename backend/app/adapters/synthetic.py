@@ -230,7 +230,7 @@ class SyntheticHospital:
         self.s.flush()
 
     def active_faults(self) -> list[dict]:
-        rows = self.s.scalars(select(SynthFault).where(SynthFault.workspace_id == self.workspace_id)).all()
+        rows = self.s.scalars(select(SynthFault).where(SynthFault.workspace_id == self.workspace_id).order_by(SynthFault.id)).all()
         return [{"target": r.target, "fault": r.fault} for r in rows]
 
     def history(self, resource_type: str, resource_id: str) -> list[dict]:

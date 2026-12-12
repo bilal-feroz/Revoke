@@ -137,8 +137,8 @@ class RevokeWorkflow:
 
     def workload(self) -> dict:
         with self.gw.ctx(self.ws, "bench-observer") as ctx:
-            kinds = list(ctx.s.scalars(select(Review.kind).where(Review.workspace_id == self.ws)).all())
-            notices = list(ctx.s.scalars(select(Notice.kind).where(Notice.workspace_id == self.ws)).all())
+            kinds = list(ctx.s.scalars(select(Review.kind).where(Review.workspace_id == self.ws).order_by(Review.seq)).all())
+            notices = list(ctx.s.scalars(select(Notice.kind).where(Notice.workspace_id == self.ws).order_by(Notice.seq)).all())
             deliveries = len(ctx.s.scalars(select(Delivery.delivery_id).where(Delivery.workspace_id == self.ws)).all())
         return {
             "reviews_opened_by_changes": kinds.count("IMPACT_REVIEW"),
