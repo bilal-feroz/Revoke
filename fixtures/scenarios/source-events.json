@@ -1,0 +1,126 @@
+{
+  "_notice": "Allowlisted mutations of the synthetic hospital. The console can trigger only these keys.",
+  "events": {
+    "correct_potassium": {
+      "label": "Issue corrected laboratory report",
+      "description": "The laboratory corrects the potassium result OBS-17 (6.8 to 4.1 mmol/L).",
+      "ops": [
+        {
+          "op": "update",
+          "resource_type": "Observation",
+          "resource_id": "OBS-17",
+          "set": {
+            "status": "corrected",
+            "valueQuantity": {"value": 4.1, "unit": "mmol/L", "system": "http://unitsofmeasure.org", "code": "mmol/L"},
+            "interpretation": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation", "code": "N", "display": "Normal"}]}]
+          }
+        }
+      ]
+    },
+    "amend_report": {
+      "label": "Amend diagnostic report",
+      "description": "The metabolic panel report DR-5 is amended with a new conclusion.",
+      "ops": [
+        {
+          "op": "update",
+          "resource_type": "DiagnosticReport",
+          "resource_id": "DR-5",
+          "set": {
+            "status": "amended",
+            "conclusion": "Synthetic fixture text: amended after corrected potassium result. All reported analytes within the laboratory reference interval."
+          }
+        }
+      ]
+    },
+    "withdraw_sodium": {
+      "label": "Mark result entered-in-error",
+      "description": "The sodium result OBS-22 is marked entered-in-error by the source.",
+      "ops": [
+        {"op": "update", "resource_type": "Observation", "resource_id": "OBS-22", "set": {"status": "entered-in-error"}}
+      ]
+    },
+    "touch_potassium_metadata": {
+      "label": "Touch record metadata only",
+      "description": "OBS-17 gets a new version and tag. No tracked clinical field changes.",
+      "ops": [
+        {
+          "op": "update",
+          "resource_type": "Observation",
+          "resource_id": "OBS-17",
+          "set": {"meta_tag": {"system": "urn:revoke:synthetic:tag", "code": "reindexed"}}
+        }
+      ]
+    },
+    "correct_hemoglobin": {
+      "label": "Correct unrelated result",
+      "description": "The hemoglobin result OBS-30 is corrected (13.2 to 11.9 g/dL).",
+      "ops": [
+        {
+          "op": "update",
+          "resource_type": "Observation",
+          "resource_id": "OBS-30",
+          "set": {
+            "status": "corrected",
+            "valueQuantity": {"value": 11.9, "unit": "g/dL", "system": "http://unitsofmeasure.org", "code": "g/dL"}
+          }
+        }
+      ]
+    },
+    "add_allergy": {
+      "label": "Record new allergy",
+      "description": "A new AllergyIntolerance ALG-2 (latex) is added. No existing record changes.",
+      "ops": [
+        {
+          "op": "create",
+          "resource": {
+            "resourceType": "AllergyIntolerance",
+            "id": "ALG-2",
+            "identifier": [{"system": "urn:revoke:synthetic:allergy", "value": "ALG-0002"}],
+            "clinicalStatus": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical", "code": "active"}]},
+            "verificationStatus": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification", "code": "confirmed"}]},
+            "type": "allergy",
+            "category": ["environment"],
+            "criticality": "low",
+            "code": {"text": "Latex"},
+            "patient": {"reference": "Patient/SYN-104"},
+            "recordedDate": "2026-12-11T14:30:00Z"
+          }
+        }
+      ]
+    },
+    "retract_allergy": {
+      "label": "Retract allergy record",
+      "description": "The penicillin allergy ALG-1 is marked entered-in-error.",
+      "ops": [
+        {
+          "op": "update",
+          "resource_type": "AllergyIntolerance",
+          "resource_id": "ALG-1",
+          "set": {
+            "verificationStatus": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-verification", "code": "entered-in-error"}]}
+          }
+        }
+      ]
+    },
+    "correct_other_patient_glucose": {
+      "label": "Correct another patient's result",
+      "description": "The glucose result OBS-90 of patient SYN-205 is corrected (98 to 104 mg/dL).",
+      "ops": [
+        {
+          "op": "update",
+          "resource_type": "Observation",
+          "resource_id": "OBS-90",
+          "set": {
+            "status": "corrected",
+            "valueQuantity": {"value": 104, "unit": "mg/dL", "system": "http://unitsofmeasure.org", "code": "mg/dL"}
+          }
+        }
+      ]
+    }
+  },
+  "faults": {
+    "potassium_unavailable": {"label": "Source outage for OBS-17", "target": "Observation/OBS-17", "fault": "unavailable"},
+    "hospital_unavailable": {"label": "Full source outage", "target": "*", "fault": "unavailable"},
+    "potassium_wrong_subject": {"label": "Malformed subject on OBS-17", "target": "Observation/OBS-17", "fault": "wrong_subject"}
+  }
+}
