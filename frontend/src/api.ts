@@ -138,7 +138,7 @@ export interface Role { key: string; title: string; agent_id: string; artifact_t
 export interface Runtime {
   workspace_id: string;
   mcp: { transport: string; url: string; tools: string[]; stdio_command: string; sessions: "stateless" | "stateful" };
-  hosting: { mode: "local" | "serverless"; instance: string; started_at: string; agent_transport: string; storage: string; note: string | null };
+  hosting: { mode: "local" | "serverless"; instance: string; started_at: string; agent_transport: string; storage: string; shared_store: boolean; note: string | null };
   agent: { llm_configured: boolean; llm_model: string; roles: Role[] };
   access: { demo_token_required: boolean };
   oracle: { service_root: string; mode: string };

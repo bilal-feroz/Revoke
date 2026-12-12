@@ -188,6 +188,10 @@ def build_router(state: AppState) -> APIRouter:
             raise DomainError("NOT_AUTHORIZED", "A console session is required for this action.")
         return {"reviewer": claims["role"] == "reviewer"}
 
+    def store_id() -> str:
+        """Names the store this answer came from. It changes only when the workspace could be a different one."""
+        return "shared" if gw.shared_store else state.instance_id
+
     def agent_target() -> Any:
         return state.agent_server() if state.agent_server else settings.mcp_url
 
@@ -238,9 +242,14 @@ def build_router(state: AppState) -> APIRouter:
                 "instance": state.instance_id,
                 "started_at": state.started_at,
                 "agent_transport": "in-process" if state.agent_server else "streamable-http",
-                "storage": "SQLite in the instance's temporary directory" if hosted else "SQLite file",
-                "note": ("Hosted demo with no shared database. Each server instance keeps its own workspace, so what you "
-                         "see can change or start again when the host sends you to another instance." if hosted else None),
+                "storage": ("Postgres, shared by every server instance" if gw.shared_store
+                            else "SQLite in the instance's temporary directory" if hosted else "SQLite file"),
+                "shared_store": gw.shared_store,
+                "note": (None if not hosted
+                         else "Hosted demo. Everyone with the link works in the same synthetic workspace, so someone else "
+                              "may change or reset it while you watch." if gw.shared_store
+                         else "Hosted demo with no shared database. Each server instance keeps its own workspace, so what you "
+                              "see can change or start again when the host sends you to another instance."),
             },
             "agent": {"llm_configured": settings.llm_configured, "llm_model": settings.llm_model,
                       "fixture_runner": True, "roles": role_catalog()},
@@ -255,7 +264,7 @@ def build_router(state: AppState) -> APIRouter:
     async def demo_state() -> dict:
         with gw.ctx(WS, "console") as ctx:
             view = scenario.state_view(ctx)
-        view["instance"] = state.instance_id
+        view["instance"] = store_id()
         return view
 
     @router.post("/demo/reset")
@@ -460,7 +469,7 @@ def build_router(state: AppState) -> APIRouter:
 
     @router.get("/events")
     async def events(after: int = 0) -> dict:
-        return {"events": _events_after(max(after, 0)), "last_id": _last_event_id(), "instance": state.instance_id}
+        return {"events": _events_after(max(after, 0)), "last_id": _last_event_id(), "instance": store_id()}
 
     @router.get("/events/stream")
     async def events_stream(request: Request) -> StreamingResponse:

@@ -166,7 +166,9 @@ def test_hosted_mode_keeps_nothing_between_requests_that_another_instance_would_
         assert runtime["hosting"]["mode"] == "serverless" and runtime["hosting"]["note"]
         assert runtime["mcp"] | {"tools": []} == {"transport": "streamable-http", "url": "https://demo.example/mcp", "tools": [],
                                                   "stdio_command": "python -m app.mcp.stdio", "sessions": "stateless"}
-        assert client.get("/api/demo/state").json()["instance"] == runtime["hosting"]["instance"] == client.get("/api/events").json()["instance"]
+        # Answers name the store they came from: the instance itself, unless every instance shares one database.
+        store = "shared" if runtime["hosting"]["shared_store"] else runtime["hosting"]["instance"]
+        assert client.get("/api/demo/state").json()["instance"] == store == client.get("/api/events").json()["instance"]
 
         # The demo agent has no local port to call, so it reaches the MCP server in-process and says so.
         run = client.post("/api/demo/run-agent", json={"role": "hematology_note", "mode": "fixture"}, headers=operator(client)).json()
@@ -181,6 +183,32 @@ def test_hosted_mode_keeps_nothing_between_requests_that_another_instance_would_
             "name": "revoke_begin_run", "arguments": {"workspace_id": scenario.DEMO_WORKSPACE, "patient_id": "SYN-104",
                                                       "agent_id": "outside-client", "purpose": "hosted_check"}}})
         assert begun.json()["result"]["structuredContent"]["ok"] is True, begun.text
+
+
+def test_two_instances_on_one_store_share_one_workspace(tmp_path):
+    settings = dataclasses.replace(load_settings(), db_path=tmp_path / "one.sqlite", receipt_secret=b"shared-secret",
+                                   demo_token=None, mcp_token=None, hosted=True)
+    with TestClient(create_app(settings), base_url="https://demo.example") as first, \
+            TestClient(create_app(settings), base_url="https://demo.example") as second:
+        headers = operator(first)
+        run = first.post("/api/demo/run-agent", json={"role": "hematology_note", "mode": "fixture"}, headers=headers).json()
+        assert run["ok"], run
+
+        # The other instance sees the draft, accepts the session opened on the first, and its change shows up on both.
+        seen = second.get("/api/demo/state").json()
+        assert [a["artifact_id"] for a in seen["artifacts"]] == [run["artifact_id"]]
+        assert second.post("/api/demo/events/correct_potassium", json={}, headers=headers).status_code == 200
+        assert first.get("/api/events").json()["last_id"] == second.get("/api/events").json()["last_id"] > 0
+        assert first.post("/api/demo/reset", headers=headers).json()["reset_generation"] == 1
+        assert second.get("/api/demo/state").json()["artifacts"] == []
+
+        # On a shared database both answer as one store, so the console has nothing to warn about.
+        hosting = first.get("/api/runtime").json()["hosting"]
+        stores = {first.get("/api/demo/state").json()["instance"], seen["instance"]}
+        if hosting["shared_store"]:
+            assert stores == {"shared"} and "same synthetic workspace" in hosting["note"]
+        else:
+            assert len(stores) == 2 and "no shared database" in hosting["note"]
 
 
 def test_local_mode_reports_itself_as_local(api):
