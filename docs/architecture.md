@@ -112,7 +112,7 @@ The demo's "event feed" is the simulator posting to the same notification endpoi
 
 ## Storage
 
-SQLite in WAL mode, so the HTTP server and a stdio MCP process can share one file. Main tables: `runs`, `run_captures`, `evidence_snapshots`, `source_heads`, `query_snapshots`, `artifacts`, `dependencies`, `source_events`, `notifications`, `impacts`, `reviews`, `deliveries`, `notices`, `validations`, `audit_events`, `mcp_calls`, `benchmark_runs`.
+SQLite in WAL mode by default, so the HTTP server and a stdio MCP process can share one file. With `REVOKE_DATABASE_URL` set the same schema lives in Postgres instead, which is what lets several server instances share one workspace. Transactions are serialised on both: `BEGIN IMMEDIATE` on SQLite, one advisory lock per transaction on Postgres. The test suite runs on either (`REVOKE_TEST_DATABASE_URL`). Main tables: `runs`, `run_captures`, `evidence_snapshots`, `source_heads`, `query_snapshots`, `artifacts`, `dependencies`, `source_events`, `notifications`, `impacts`, `reviews`, `deliveries`, `notices`, `validations`, `audit_events`, `mcp_calls`, `benchmark_runs`.
 
 Every state change writes an audit event with a trace id. The console streams them over server-sent events.
 

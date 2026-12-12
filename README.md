@@ -139,7 +139,7 @@ Method and case list: [docs/benchmark-methodology.md](docs/benchmark-methodology
 
 ## What works and what is incomplete
 
-Works, and is covered by 100 automated tests:
+Works, and is covered by 101 automated tests:
 
 - The full scenario from the console, from a command-line MCP client and from tests
 - Automatic dependency capture, query result-set tracking, transitive invalidation through other drafts
@@ -168,6 +168,7 @@ Everything is optional. Copy `.env.example` to `.env` to change it. Keys stay on
 | `REVOKE_MCP_TOKEN` | Requires `Authorization: Bearer <token>` on `/mcp` |
 | `REVOKE_DEMO_TOKEN` | Requires a token to open a console session |
 | `REVOKE_RECEIPT_SECRET` | HMAC key for delivery receipts and console sessions. Random per process when unset |
+| `REVOKE_DATABASE_URL` | A Postgres URL. Replaces the SQLite file, so several server instances can share one store |
 | `SANDCOVERY_API_KEY` | Enables the remote benchmark runner |
 
 ## Layout
@@ -179,7 +180,7 @@ backend/app/api         REST API for the console and for hospital-side callers
 backend/app/adapters    synthetic hospital, Oracle sandbox check
 backend/app/agents      demo agents: fixed script or Claude
 backend/app/benchmarks  suite, the two reference workflows, runners
-backend/tests           100 tests
+backend/tests           101 tests
 fixtures                synthetic chart, source events, benchmark cases
 frontend                the console (React, React Flow, Tailwind)
 scripts                 run-demo, test, benchmark, mcp_scenario
