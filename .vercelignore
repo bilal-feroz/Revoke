@@ -1,0 +1,16 @@
+# Not needed to build or run the hosted demo, or not meant to leave this machine.
+.git
+.claude
+.env
+.env.*
+!.env.example
+backend/.venv
+backend/var
+backend/tests
+**/__pycache__
+**/node_modules
+frontend/dist
+docs/drafts
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

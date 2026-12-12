@@ -1,0 +1,22 @@
+# Read by the serverless host (Vercel) only: it names the entry point and the runtime dependencies.
+# Local development uses backend/pyproject.toml or backend/requirements.txt. Keep the versions in step.
+[project]
+name = "revoke-hosted"
+version = "0.1.0"
+description = "REVOKE gateway and console as one serverless function. Synthetic data only."
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi==0.168.0",
+    "uvicorn==0.56.0",
+    "pydantic==2.14.4",
+    "sqlalchemy==2.1.10",
+    "httpx==0.29.0",
+    "mcp==2.3.0",
+    "anthropic==2.20.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.vercel]
+entrypoint = "server:app"
