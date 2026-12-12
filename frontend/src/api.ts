@@ -130,12 +130,15 @@ export interface DemoState {
   mcp_calls: McpCall[];
   faults: Fault[];
   metrics: Metrics;
+  /** Which server instance answered. It changes when the gateway restarts, or when a host replaces the instance. */
+  instance: string;
 }
 
 export interface Role { key: string; title: string; agent_id: string; artifact_type: string; summary: string; reads: string[]; searches: string[]; builds_on: string | null }
 export interface Runtime {
   workspace_id: string;
-  mcp: { transport: string; url: string; tools: string[]; stdio_command: string };
+  mcp: { transport: string; url: string; tools: string[]; stdio_command: string; sessions: "stateless" | "stateful" };
+  hosting: { mode: "local" | "serverless"; instance: string; started_at: string; agent_transport: string; storage: string; note: string | null };
   agent: { llm_configured: boolean; llm_model: string; roles: Role[] };
   access: { demo_token_required: boolean };
   oracle: { service_root: string; mode: string };
@@ -302,7 +305,10 @@ export const api = {
   hasSession: () => token !== null,
   openSession: (demoToken?: string) => ensureSession(demoToken),
   async becomeReviewer(): Promise<void> {
-    await act("/api/session/reviewer");
+    // The role is part of the signed session token, so taking it means swapping tokens.
+    const elevated = await act<{ token: string }>("/api/session/reviewer");
+    token = elevated.token;
+    sessionStorage.setItem(TOKEN_KEY, token);
     reviewer = true;
     sessionStorage.setItem(`${TOKEN_KEY}.reviewer`, "1");
   },
@@ -316,6 +322,7 @@ export const api = {
 
   runtime: () => raw<Runtime>("GET", "/api/runtime"),
   state: () => raw<DemoState>("GET", "/api/demo/state"),
+  lastEvent: (after: number) => raw<{ last_id: number; instance: string }>("GET", `/api/events?after=${after}`),
   impacts: (artifactId: string) => raw<{ impacts: ImpactView[] }>("GET", `/api/impacts?artifact_id=${encodeURIComponent(artifactId)}`),
   evidenceDiff: (evidenceId: string) => raw<{ identical: boolean; diff: FieldDiff[]; new: Evidence }>("GET", `/api/evidence/${encodeURIComponent(evidenceId)}/diff`),
 

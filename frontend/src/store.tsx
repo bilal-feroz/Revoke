@@ -44,22 +44,62 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     window.setTimeout(() => dismiss(id), toast.tone === "info" || toast.tone === "ok" ? 5000 : 9000);
   }, [dismiss]);
 
+  const hosted = runtime?.hosting.mode === "serverless";
+  const hostedRef = useRef(false);
+  hostedRef.current = hosted;
+  const instance = useRef<string | null>(null);
+
   const refresh = useCallback(async () => {
     try {
-      setState(await api.state());
+      const next = await api.state();
+      // A different instance answered: say so instead of letting the workspace change without a word.
+      if (instance.current !== null && next.instance !== instance.current) {
+        select(null);
+        notify(hostedRef.current
+          ? { tone: "info", title: "The hosted demo restarted", body: "Its workspace lives in memory, so it is back at the start." }
+          : { tone: "info", title: "The gateway restarted" });
+      }
+      instance.current = next.instance;
+      setState(next);
       setOffline(null);
     } catch (error) {
       setOffline(error instanceof Error ? error.message : "The gateway did not answer.");
     }
-  }, []);
+  }, [notify]);
 
   useEffect(() => {
     void refresh();
     api.runtime().then(setRuntime).catch(() => undefined);
   }, [refresh]);
 
-  // The server pushes the id of its newest log entry; any change means "fetch the state again".
+  // How the console hears about changes. Locally the server pushes the id of its newest log entry over one
+  // open stream. A serverless host bills for every second a stream stays open, so there the console asks
+  // for that id every two seconds while its tab is visible. Either way a new id means "fetch the state again".
+  const live = runtime === null ? "unknown" : hosted ? "poll" : "stream";
   useEffect(() => {
+    if (live === "unknown") {
+      const timer = window.setInterval(() => { void refresh(); api.runtime().then(setRuntime).catch(() => undefined); }, 3000);
+      return () => window.clearInterval(timer);
+    }
+    if (live === "poll") {
+      let seen = "";
+      let last = 0;
+      const tick = async () => {
+        if (document.hidden) return;
+        try {
+          const head = await api.lastEvent(last);
+          last = head.last_id;
+          const now = `${head.instance}:${head.last_id}`;
+          if (now !== seen) { seen = now; void refresh(); }
+        } catch {
+          void refresh();
+        }
+      };
+      void tick();
+      const timer = window.setInterval(() => void tick(), 2000);
+      document.addEventListener("visibilitychange", tick);
+      return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
+    }
     let source: EventSource | null = null;
     let retry: number | undefined;
     let closed = false;
@@ -73,7 +113,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
     open();
     return () => { closed = true; source?.close(); window.clearTimeout(retry); };
-  }, [refresh]);
+  }, [live, refresh]);
 
   const run = useCallback<Store["run"]>(async (label, fn, done) => {
     setBusy(label);

@@ -35,7 +35,8 @@ function Mark() {
 const TOAST_EDGE = { ok: "bg-fresh", hold: "bg-hold", stale: "bg-stale", info: "bg-line-strong" } as const;
 
 export function App() {
-  const { state, offline, reviewer, setReviewer, toasts, dismiss } = useStore();
+  const { state, runtime, offline, reviewer, setReviewer, toasts, dismiss } = useStore();
+  const hostingNote = runtime?.hosting.mode === "serverless" ? runtime.hosting.note : null;
   const [{ route, artifact }, setLocation] = useState(readHash);
 
   useEffect(() => {
@@ -67,9 +68,9 @@ export function App() {
               ))}
             </nav>
             <div className="ml-auto flex shrink-0 items-center gap-4">
-              <span className="hidden items-center gap-1.5 text-xs text-text-2 md:flex">
+              <span className="hidden items-center gap-1.5 text-xs text-text-2 md:flex" title={hostingNote ?? undefined}>
                 <span className={cx("size-1.5 rounded-full", offline ? "bg-hold" : "bg-fresh")} aria-hidden />
-                {offline ? "Gateway unreachable" : "Synthetic data"}
+                {offline ? "Gateway unreachable" : hostingNote ? "Synthetic data · hosted demo" : "Synthetic data"}
               </span>
               <span title="A demo role switch, not real sign-in. Only the reviewer can approve or acknowledge.">
                 <Segmented label="Acting as" value={reviewer ? "reviewer" : "operator"} onChange={(value) => void setReviewer(value === "reviewer")}

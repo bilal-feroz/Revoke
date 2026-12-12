@@ -224,7 +224,7 @@ export function Benchmarks() {
         <Button icon={Play} disabled={busy !== null || !sandcovery?.configured} title={sandcovery?.configured ? undefined : sandcovery?.message ?? "Sandcovery not connected"} onClick={() => start("sandcovery")}>
           {sandcovery?.configured ? "Run in Sandcovery" : "Sandcovery not connected"}
         </Button>
-        <Button variant="primary" icon={Play} disabled={busy !== null} onClick={() => start("local")}>{busy === "Running the suite" ? busy : "Run on this machine"}</Button>
+        <Button variant="primary" icon={Play} disabled={busy !== null} onClick={() => start("local")}>{busy === "Running the suite" ? busy : runtime?.hosting.mode === "serverless" ? "Run on the server" : "Run on this machine"}</Button>
       </header>
 
       {failed && (

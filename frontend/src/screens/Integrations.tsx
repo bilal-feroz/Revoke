@@ -92,6 +92,9 @@ export function Integrations() {
           </div>
           <p className="mono mt-3 flex flex-wrap gap-x-3 gap-y-1 text-2xs text-text-3">{(runtime?.mcp.tools ?? []).map((tool) => <span key={tool}>{tool.replace("revoke_", "")}</span>)}</p>
           <p className="mt-3 text-xs text-text-3">Approval is not a tool. Only a person in this console can decide.</p>
+          {runtime?.hosting.mode === "serverless" && (
+            <p className="mt-2 text-xs text-text-3">Hosted: each MCP request stands alone, and the demo agents reach this server in-process, not over HTTP. {runtime.hosting.note}</p>
+          )}
         </Card>
 
         <Card title="Oracle Health sandbox" delay={120} status={<>

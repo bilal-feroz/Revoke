@@ -169,7 +169,7 @@ export function ControlRoom({ goReview }: { goReview: (artifactId: string) => vo
       <h1 className="sr-only">Control room</h1>
 
       <section className="relative h-[72vh] min-h-[520px] min-w-0 flex-1 overflow-hidden lg:h-auto" aria-label="Dependency graph">
-        <Graph key={state.workspace.reset_generation} state={state} selected={selected} onSelect={select} />
+        <Graph key={`${state.instance}:${state.workspace.reset_generation}`} state={state} selected={selected} onSelect={select} />
 
         <div className="absolute top-4 left-4 z-20 flex items-center gap-2">
           <Menu label="Agents" icon={Bot}>
