@@ -8,41 +8,42 @@
 /*
   Direction
   Product    Holds an AI-written clinical draft back when the chart records it rests on change.
-  Character  Exact, sober, watchful.
-  World      A laboratory records office at night: ledger paper, oxblood ink, frosted cabinet glass.
-  Moments    The dependency graph, and the corrected-result diff.
+  Character  Exact, calm, watchful.
+  World      A laboratory records office in daylight: ledger paper and oxblood ink.
+  Moment     The dependency graph, which draws itself from the chart records to the drafts.
   Signature  The evidence seal: a short hash stamp beside everything the gateway has fingerprinted.
+
+  The page is plain beige and the panels are flat paper. The only glass is the buttons, in maroon.
 */
 
 @theme {
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", monospace;
 
-  /* One ramp, tinted toward oxblood. */
-  --color-ink-950: #0d0607;
-  --color-ink-900: #140a0c;
-  --color-ink-850: #1a0d10;
-  --color-ink-800: #211215;
-  --color-ink-700: #2d1a1e;
-  --color-ink-600: #3d2529;
-
-  --color-text: #f3e9e8;
-  --color-text-2: #c7b3b1;
-  --color-text-3: #927c7a;
+  /* Paper, and ink tinted toward oxblood. */
+  --color-paper: #efe6d7;
+  --color-panel: #f8f2e7;
+  --color-card: #fffdf9;
+  --color-card-solid: #fffdf9;
+  --color-text: #2b1418;
+  --color-text-2: #5f4549;
+  --color-text-3: #7d6366;
 
   /* The one accent. */
-  --color-maroon-700: #7d1a2c;
-  --color-maroon-600: #96203a;
-  --color-maroon-500: #b02a41;
-  --color-maroon-300: #e29aa6;
+  --color-maroon-700: #651323;
+  --color-maroon-600: #7d1a2c;
+  --color-maroon-500: #96203a;
+  --color-maroon-100: #f1dfe1;
 
-  /* Meaning only. Kept apart from the accent in hue: sage, amber, vermilion. */
-  --color-current: #7cc4a1;
-  --color-hold: #dba64e;
-  --color-stale: #f0704f;
+  /* Meaning only: sage, amber, vermilion. Each reads apart from the accent. */
+  --color-fresh: #1d7355;
+  --color-hold: #8f5c0c;
+  --color-stale: #c2371a;
 
-  --color-line: rgb(255 232 234 / 0.09);
-  --color-line-strong: rgb(255 232 234 / 0.16);
+  --color-line: rgb(74 20 30 / 0.1);
+  --color-line-strong: rgb(74 20 30 / 0.18);
+  --color-wash: rgb(74 20 30 / 0.045);
+  --color-wash-2: rgb(74 20 30 / 0.085);
 
   --text-2xs: 11px;
   --text-xs: 12px;
@@ -52,105 +53,121 @@
   --text-xl: 20px;
   --text-2xl: 28px;
 
-  --radius-control: 8px;
-  --radius-card: 12px;
-  --radius-panel: 16px;
+  --radius-control: 10px;
+  --radius-card: 14px;
+  --radius-panel: 20px;
 
-  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-html,
-body,
-#root {
-  height: 100%;
+/* Element defaults sit in the base layer so a utility class can always override them. */
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-paper);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    font-feature-settings: "tnum" 1;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-maroon-600);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  button { font: inherit; color: inherit; }
+  button:not(:disabled) { cursor: pointer; }
+
+  ::selection { background: rgb(125 26 44 / 0.2); }
+
+  * { scrollbar-width: thin; scrollbar-color: rgb(74 20 30 / 0.22) transparent; }
 }
 
-body {
-  margin: 0;
-  background-color: var(--color-ink-950);
-  color: var(--color-text);
-  font-family: var(--font-sans);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-  font-feature-settings: "tnum" 1;
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-}
+@layer components {
+  /* Flat paper. A panel sits on the page; a raised one floats over content. */
+  .surface {
+    background-color: var(--color-panel);
+    border: 1px solid var(--color-line);
+    box-shadow: 0 1px 2px rgb(60 20 26 / 0.04);
+  }
+  .surface-raised {
+    background-color: var(--color-card);
+    border: 1px solid var(--color-line);
+    box-shadow: 0 1px 2px rgb(60 20 26 / 0.06), 0 10px 28px rgb(60 20 26 / 0.12);
+  }
 
-/* The backdrop the glass sits on: one hue falling away into the dark, ruled like a ledger. */
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background:
-    repeating-linear-gradient(0deg, rgb(255 232 234 / 0.022) 0 1px, transparent 1px 32px),
-    linear-gradient(158deg, #3a1019 0%, #230b11 30%, #140a0c 62%, #0d0607 100%);
-}
-.backdrop::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, rgb(125 26 44 / 0.28) 0, transparent 38%);
-}
+  /* The glass is in the buttons: maroon, translucent, lit along the top edge. */
+  .glass-button {
+    color: #fdf6f1;
+    background-color: rgb(125 26 44 / 0.88);
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0) 62%);
+    border: 1px solid rgb(74 12 24 / 0.5);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.32), 0 1px 2px rgb(60 20 26 / 0.16), 0 6px 16px rgb(60 20 26 / 0.14);
+    backdrop-filter: blur(14px) saturate(160%);
+  }
+  .glass-button:hover:not(:disabled) { background-color: rgb(125 26 44 / 0.98); }
 
-/* Frosted glass. Depth comes from the blur, a hairline and a lit top edge. Nothing glows. */
-.glass {
-  background-color: rgb(255 236 238 / 0.042);
-  border: 1px solid var(--color-line);
-  box-shadow: inset 0 1px 0 rgb(255 240 242 / 0.06);
-  backdrop-filter: blur(22px) saturate(135%);
-  -webkit-backdrop-filter: blur(22px) saturate(135%);
-}
-.glass-raised {
-  background-color: rgb(255 236 238 / 0.075);
-  border: 1px solid var(--color-line-strong);
-  box-shadow: inset 0 1px 0 rgb(255 240 242 / 0.09);
-  backdrop-filter: blur(26px) saturate(140%);
-  -webkit-backdrop-filter: blur(26px) saturate(140%);
-}
-.glass-inset {
-  background-color: rgb(13 6 7 / 0.42);
-  border: 1px solid var(--color-line);
-}
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .glass { background-color: rgb(33 18 21 / 0.94); }
-  .glass-raised { background-color: rgb(45 26 30 / 0.96); }
-}
+  .glass-button-quiet {
+    color: var(--color-maroon-700);
+    background-color: rgb(125 26 44 / 0.08);
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.6), rgb(255 255 255 / 0) 70%);
+    border: 1px solid rgb(125 26 44 / 0.22);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.75), 0 1px 2px rgb(60 20 26 / 0.05);
+    backdrop-filter: blur(14px) saturate(160%);
+  }
+  .glass-button-quiet:hover:not(:disabled) { background-color: rgb(125 26 44 / 0.15); }
 
-.mono {
-  font-family: var(--font-mono);
-  font-feature-settings: "tnum" 1, "zero" 1;
-}
+  .mono {
+    font-family: var(--font-mono);
+    font-feature-settings: "tnum" 1, "zero" 1;
+  }
 
-:focus-visible {
-  outline: 2px solid var(--color-maroon-300);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
+  /* Motion: one curve. Things rise in once; nothing loops. */
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes slide {
+    from { opacity: 0; transform: translateX(12px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes draw {
+    from { stroke-dashoffset: 1; }
+    to { stroke-dashoffset: 0; }
+  }
+  @keyframes appear {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  .rise { animation: rise 320ms var(--ease-out) both; }
+  .slide { animation: slide 320ms var(--ease-out) both; }
+  /* The graph builds itself: cards rise in order, then the lines are drawn between them. */
+  .enter { animation: rise 420ms var(--ease-out) both; }
+  .wire-draw { stroke-dasharray: 1; animation: draw 620ms var(--ease-out) both; }
+  .wire-fade { animation: appear 420ms var(--ease-out) both; }
 
-button { font: inherit; color: inherit; }
-button:not(:disabled) { cursor: pointer; }
-
-::selection { background: rgb(176 42 65 / 0.55); }
-
-* { scrollbar-width: thin; scrollbar-color: rgb(255 232 234 / 0.16) transparent; }
-
-@keyframes rise {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-.rise { animation: rise 200ms var(--ease-out) both; }
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
+  }
 }
 
 /* React Flow, set into the same world. */
-.react-flow { --xy-background-color: transparent; --xy-edge-stroke-default: rgb(255 232 234 / 0.2); --xy-edge-stroke-width-default: 1.25; --xy-attribution-background-color-default: transparent; }
+.react-flow { --xy-background-color: transparent; --xy-attribution-background-color-default: transparent; }
 .react-flow__attribution { display: none; }
 .react-flow__node { cursor: pointer; }
+.react-flow__node-label, .react-flow__node-ghost { cursor: default; }
 .react-flow__handle { opacity: 0; pointer-events: none; }
-.react-flow__controls { box-shadow: none; border: 1px solid var(--color-line); border-radius: var(--radius-control); overflow: hidden; }
-.react-flow__controls-button { background: rgb(26 13 16 / 0.9); border-bottom: 1px solid var(--color-line); fill: var(--color-text-2); width: 28px; height: 28px; }
-.react-flow__controls-button:hover { background: var(--color-ink-700); }
-.react-flow__edge-path { transition: stroke 200ms var(--ease-out), opacity 200ms var(--ease-out); }
+.react-flow__controls { box-shadow: 0 1px 2px rgb(60 20 26 / 0.06); border: 1px solid var(--color-line-strong); border-radius: var(--radius-control); overflow: hidden; }
+.react-flow__controls-button { background: var(--color-card); border-bottom: 1px solid var(--color-line); fill: var(--color-maroon-700); width: 32px; height: 32px; }
+.react-flow__controls-button:hover { background: var(--color-maroon-100); }
