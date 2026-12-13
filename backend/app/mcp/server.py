@@ -309,8 +309,10 @@ def build_mcp_server(gw: Gateway) -> MCPServer:
         description=(
             "Ask the gateway to release an artifact. Validates with a full refresh and, only if evidence is CURRENT "
             "and a human approved this exact revision, returns the content with a signed delivery receipt. A sink "
-            "should refuse content that arrives without a valid receipt. Otherwise the call fails with "
-            "DELIVERY_DENIED and reason codes. Synthetic channels only; nothing is written to an EHR."
+            "should refuse content that arrives without a valid receipt. signed_receipt is the same release in "
+            "Wellknown's task receipt format, signed with Ed25519, which anyone can check against the published key. "
+            "Otherwise the call fails with DELIVERY_DENIED and reason codes. Synthetic channels only; nothing is "
+            "written to an EHR."
         ),
     )
     async def revoke_request_delivery(
