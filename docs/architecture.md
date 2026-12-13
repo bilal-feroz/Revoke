@@ -91,6 +91,19 @@ A stale artifact is never edited. A replacement is a new revision from a new run
 
 `POST /api/gate/check-receipt` is what a receiving system calls. It answers whether the signature is valid, whether the delivery has since been revoked, and whether the content should be accepted now.
 
+The release also carries `signed_receipt`, a public receipt in Wellknown's task receipt format (v1). Its body names the delivery as the nonce, the content hash as input and output hash, the custom capability `revoke.delivery-gate`, and REVOKE's Wellknown agent id as provider. The body is serialised as canonical JSON (keys sorted, no whitespace), hashed with SHA-256, and the hex digest is signed with Ed25519. The public key is served at `/.well-known/revoke-receipt-keys.json` as raw base64url, JWK and PEM.
+
+The two receipts answer different questions. The HMAC receipt asks REVOKE "may I still use this copy?", and only REVOKE can answer, because a copy can be revoked later. The Ed25519 receipt proves "REVOKE released exactly this content at this time" to anyone, without asking REVOKE. It cannot say whether the copy has since been revoked.
+
+`src/receipts.ts` in the console checks a public receipt without trusting the server's answer: it recomputes the hash and verifies the signature with WebCrypto. `POST /api/receipts/verify` does the same on the server for clients without Ed25519.
+
+## Discovery
+
+- `/.well-known/ard.json` and `/.well-known/ai-catalog.json`: an Agentic Resource Discovery catalog with one entry, the MCP server
+- `/mcp/server.json`: an MCP server card in the MCP registry's `server.json` shape
+- `/robots.txt`: advertises the catalog with an `Agentmap:` line
+- `/.well-known/wellknown-verify.txt`: the token that proved ownership of REVOKE's Wellknown record
+
 ## The integration boundary
 
 MCP is how agents talk to the gateway. It is not an enforcement mechanism: nothing in the protocol stops an agent from skipping a tool. Enforcement comes from the two ends that the hospital controls.

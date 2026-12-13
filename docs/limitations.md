@@ -36,7 +36,9 @@ The Oracle Health check is real but narrow: three GET requests to the public ope
 - **Request volume.** About 4.8 times the reads of a cached workflow in the benchmark. No conditional reads or freshness window have been tried.
 - **Change detection is only as good as its inputs.** Without notifications or a sweep, a change is caught at the gate, which is late for a copy that was already delivered.
 - **Single node.** One process and one SQLite file. Sessions and rate limits are in memory.
-- **Receipts do not survive a restart** unless `REVOKE_RECEIPT_SECRET` is set.
+- **Receipts do not survive a restart** unless `REVOKE_RECEIPT_SECRET` is set. The public receipt key is derived from the same secret.
+- **Wellknown cannot verify REVOKE's receipts yet.** No public key is attached to REVOKE's Wellknown record, so its verify endpoint answers "no key on record". Attaching one needs a signed-in Wellknown account.
+- **A public receipt proves a release, not that the copy is still safe.** Revocation is only visible through `check-receipt`.
 - **The audit log is an ordinary table**, not tamper-evident.
 - **The benchmark is small and self-authored.** Twenty cases written alongside the gateway.
 

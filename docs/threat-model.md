@@ -59,6 +59,14 @@ Control, partial: MCP cannot prevent this, and REVOKE does not claim to. The rel
 
 Open: a sink that does not check receipts is outside the control. The agent host has to enforce routing.
 
+### Someone forges or edits a public receipt
+
+A third party presents a receipt claiming REVOKE released content it did not, or edits a real receipt's body.
+
+Control: public receipts are Ed25519 signatures over the SHA-256 of the canonical body. Changing any field changes the hash and the signature fails, in the browser, at `POST /api/receipts/verify` and at Wellknown. The key is derived from `REVOKE_RECEIPT_SECRET` (or set with `REVOKE_SIGNING_KEY`) and never leaves the server; only the public half is published.
+
+Open: a public receipt proves a release happened. It does not prove the copy is still safe to use, because revocation happens later. A receiving system must still call `check-receipt`. Wellknown cannot verify these receipts until a public key is attached to REVOKE's record there.
+
 ### Prompt injection through record content
 
 A report conclusion or another agent's draft contains text addressed to the model.
@@ -107,7 +115,7 @@ Open: with no tokens set, anything that can reach the port can call it. That is 
 - Transport security. Run it behind TLS if it leaves the machine
 - Multi-tenant isolation beyond a workspace id
 - Tamper evidence for the audit log. It is an ordinary table
-- Receipt key management. With `REVOKE_RECEIPT_SECRET` unset the key is random per process, so receipts stop verifying after a restart
+- Receipt key management. With `REVOKE_RECEIPT_SECRET` unset the key is random per process, so receipts stop verifying after a restart. There is no key rotation; a new key invalidates every public receipt signed with the old one
 - Durable rate limiting and sessions. Both are in memory
 - Availability. One process, one SQLite file
 - Handling of real patient data. None has been used, and the prototype has had no privacy or regulatory review

@@ -141,7 +141,7 @@ Asks the gateway to release an artifact.
 | `channel` | `synthetic_outbox` (default) or `local_export` |
 | `recipient_role` | Default `ward-clinician` |
 
-On success returns `delivery_id`, `receipt`, `content`, `content_sha256`, `delivered_at`, `validation`. Otherwise fails with `DELIVERY_DENIED` and the validation result in `detail`. Nothing is written to a health record.
+On success returns `delivery_id`, `receipt`, `signed_receipt`, `content`, `content_sha256`, `delivered_at`, `validation`. `signed_receipt` is a public receipt in Wellknown's task receipt format: `body`, `hash`, `providerSignature` (Ed25519, base64url), `keyId`, `publicKey` and `keysUrl`. Otherwise fails with `DELIVERY_DENIED` and the validation result in `detail`. Nothing is written to a health record.
 
 ### revoke_get_impacts
 
@@ -187,8 +187,11 @@ Messages and remediation text for each are in `backend/app/domain/errors.py`.
 |---|---|---|
 | `POST /api/ingest/notifications` | Event infrastructure | "This record changed." Body: `notification_id`, `resource_type`, `resource_id`, optional `version_hint`, `emitted_at`. The payload is not trusted; the gateway re-fetches |
 | `POST /api/gate/check-receipt` | Receiving system | Body: `delivery_id`, `receipt`, optional `content_sha256`. Returns `signature_valid`, `revoked`, `accept`, `evidence_state_now` |
+| `GET /api/deliveries/{id}/signed-receipt` | Anyone | Re-issues the public receipt for a delivery. The same delivery always yields the same receipt |
+| `POST /api/receipts/verify` | Anyone | Body: `body`, `providerSignature`. Returns `hash`, `signature_valid`, `key_id`, `provider_matches` |
+| `GET /.well-known/revoke-receipt-keys.json` | Anyone | The public key, as raw base64url, JWK and PEM. Open to any origin |
 | `POST /api/deliveries/{id}/acted-upon` | Receiving system | Reports that a delivered copy was used |
 | `POST /api/reviews/{id}/decision` | Reviewer | `{"decision": "approve" or "reject", "note": ...}` |
 | `POST /api/notices/{id}/acknowledge` | Reviewer | Acknowledges a notice about a delivered copy |
 
-Every call sends the session token from `POST /api/session` in the `X-Revoke-Session` header. The token is signed and carries its role: `POST /api/session/reviewer` returns a new token for the simulated reviewer, and the reviewer endpoints need that one. In this prototype that includes the event feed and the receiving system's acted-upon report; a deployment would give each its own credential. `check-receipt` needs no session.
+Every call sends the session token from `POST /api/session` in the `X-Revoke-Session` header. The token is signed and carries its role: `POST /api/session/reviewer` returns a new token for the simulated reviewer, and the reviewer endpoints need that one. In this prototype that includes the event feed and the receiving system's acted-upon report; a deployment would give each its own credential. `check-receipt`, the receipt endpoints and the key document need no session.
