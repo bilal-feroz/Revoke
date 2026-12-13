@@ -4,6 +4,10 @@ Ten minutes, no credentials. Synthetic data only.
 
 ## Start
 
+Hosted: <https://revoke-liard.vercel.app>, nothing to install. It is one shared workspace, so use the reset button if someone else has been there.
+
+Locally:
+
 ```powershell
 .\scripts\run-demo.ps1
 ```
@@ -33,6 +37,8 @@ Click any card to open its detail on the right. Click a record row to see the fi
 - **Take the source down.** Chart menu, under "Break the source". Drafts become unverified and delivery is held until the source is back.
 - **Report a copy as acted upon.** After step 6, open the delivered draft and choose "Report as acted upon", then run step 7. The notice becomes an escalation to clinical safety review.
 - **Look at the calls.** The activity log button at the top right shows the audit log and every MCP call.
+- **Check a receipt yourself.** After step 6, open the delivered draft. "Check signature" verifies the public receipt in your browser against the published key. "Ask Wellknown" shows what Wellknown's verifier says about it.
+- **Bring your own agent.** Connect Claude Code or any MCP client to `https://revoke-liard.vercel.app/mcp` and try to get a draft released. [agent-guide.md](agent-guide.md) has a prompt.
 
 ## Run it without the console
 
