@@ -1,7 +1,8 @@
-import { ArrowRight, ChevronRight, RotateCcw, Send, ShieldCheck, Stamp, X } from "lucide-react";
+import { ArrowRight, BadgeCheck, ChevronRight, Globe, RotateCcw, Send, ShieldCheck, Stamp, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { api, type Artifact, type DemoState, type Evidence, type FieldDiff, type ImpactView, type Query, type Source, type Validation } from "../api";
-import { Button, clock, cx, DiffRow, draftTitle, Field, fieldValue, IconButton, Id, ms, reason, Seal, searchTitle, State } from "../components/ui";
+import { api, type Artifact, type DemoState, type Evidence, type FieldDiff, type ImpactView, type Query, type SignedReceipt, type Source, type Validation } from "../api";
+import { Button, clock, CopyButton, cx, DiffRow, draftTitle, Field, fieldValue, IconButton, Id, ms, reason, Seal, searchTitle, State } from "../components/ui";
+import { checkInBrowser, checkOnWellknown } from "../receipts";
 import { useStore } from "../store";
 
 function Head({ title, meta, onClose, children }: { title: string; meta?: ReactNode; onClose: () => void; children?: ReactNode }) {
@@ -65,6 +66,58 @@ export function Changes({ impacts }: { impacts: ImpactView[] }) {
             </p>
           )}
         </div>
+      ))}
+    </div>
+  );
+}
+
+type Line = { tone: "ok" | "info" | "bad"; text: string } | null;
+
+/** The public receipt: checked here in the browser, and by Wellknown against REVOKE's record. */
+function ReceiptCheck({ deliveryId }: { deliveryId: string }) {
+  const { runtime } = useStore();
+  const [receipt, setReceipt] = useState<SignedReceipt | null>(null);
+  const [local, setLocal] = useState<Line>(null);
+  const [remote, setRemote] = useState<Line>(null);
+  const [working, setWorking] = useState<"local" | "remote" | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    setReceipt(null); setLocal(null); setRemote(null);
+    api.signedReceipt(deliveryId).then((r) => live && setReceipt(r)).catch(() => undefined);
+    return () => { live = false; };
+  }, [deliveryId]);
+
+  if (!receipt) return null;
+  const inBrowser = async () => {
+    setWorking("local");
+    try {
+      const r = await checkInBrowser(receipt);
+      setLocal({ tone: r.valid ? "ok" : "bad", text: r.valid ? `Signature valid · ${r.keyId}` : r.note ?? "Signature does not match" });
+    } catch (error) {
+      setLocal({ tone: "bad", text: error instanceof Error ? error.message : "Check failed" });
+    } finally { setWorking(null); }
+  };
+  const onWellknown = async () => {
+    setWorking("remote");
+    try {
+      const r = await checkOnWellknown(receipt, runtime?.receipts.wellknown_verify_url ?? "https://wellknown.network/api/v1/receipts/verify");
+      setRemote({ tone: r.verified ? "ok" : r.sameHash && r.keysOnRecord === 0 ? "info" : "bad", text: `Wellknown: ${r.detail}` });
+    } catch (error) {
+      setRemote({ tone: "bad", text: `Wellknown did not answer: ${error instanceof Error ? error.message : "no answer"}` });
+    } finally { setWorking(null); }
+  };
+
+  return (
+    <div className="mt-3 border-t border-line pt-3">
+      <p className="text-xs text-text-3">Public receipt <span className="mono">{receipt.hash.slice(0, 12)}</span></p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button size="sm" icon={BadgeCheck} disabled={working !== null} onClick={() => void inBrowser()}>{working === "local" ? "Checking" : "Check signature"}</Button>
+        <Button size="sm" variant="ghost" icon={Globe} disabled={working !== null} onClick={() => void onWellknown()}>{working === "remote" ? "Asking" : "Ask Wellknown"}</Button>
+        <CopyButton text={JSON.stringify(receipt, null, 2)} label="Copy" />
+      </div>
+      {[local, remote].map((line, i) => line && (
+        <p key={i} className={cx("rise mt-2 text-xs font-medium", line.tone === "ok" ? "text-fresh" : line.tone === "info" ? "text-text-2" : "text-stale")}>{line.text}</p>
       ))}
     </div>
   );
@@ -134,6 +187,7 @@ function DraftInspector({ artifact, state, onReview, onClose }: { artifact: Arti
               Report as acted upon
             </Button>
           )}
+          <ReceiptCheck deliveryId={delivery.delivery_id} />
         </Section>
       )}
 

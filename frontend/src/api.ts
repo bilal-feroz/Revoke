@@ -143,8 +143,13 @@ export interface Runtime {
   access: { demo_token_required: boolean };
   oracle: { service_root: string; mode: string };
   sandcovery: { configured: boolean; state: string; message: string; base_url: string; fixed_command: string };
+  receipts: { format: string; key_id: string; public_key: string; keys_url: string; wellknown_verify_url: string };
+  wellknown: { agent_id: string; record_url: string; api: string };
   catalog: { events: { key: string; label: string; description: string }[]; faults: { key: string; label: string; target: string; fault: string }[] };
 }
+
+/** A delivery receipt in Wellknown's signed task receipt format (v1). */
+export interface SignedReceipt { format: string; body: Record<string, unknown>; hash: string; providerSignature: string; keyId: string; publicKey: string; keysUrl: string }
 
 export interface FieldDiff { path: string; label: string; change: "changed" | "added" | "removed"; old: unknown; new: unknown }
 export interface ImpactView {
@@ -340,6 +345,7 @@ export const api = {
   decide: (reviewId: string, decision: "approve" | "reject", note?: string) => act(`/api/reviews/${reviewId}/decision`, { decision, note: note || null }),
   actedUpon: (deliveryId: string) => act(`/api/deliveries/${deliveryId}/acted-upon`, { note: "Reported by the simulated receiving system" }),
   acknowledge: (noticeId: string, note?: string) => act(`/api/notices/${noticeId}/acknowledge`, { note: note || null }),
+  signedReceipt: (deliveryId: string) => raw<SignedReceipt>("GET", `/api/deliveries/${encodeURIComponent(deliveryId)}/signed-receipt`),
   checkReceipt: (deliveryId: string, receipt: string) =>
     raw<{ signature_valid: boolean; revoked: boolean; accept: boolean; evidence_state_now: EvidenceState }>("POST", "/api/gate/check-receipt", { delivery_id: deliveryId, receipt }),
 
