@@ -14,7 +14,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .api.routes import AppState, build_router, build_wellknown_router, error_response
@@ -115,9 +115,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if path.startswith(("api/", "mcp")):
                 return JSONResponse(status_code=404, content={"ok": False, "error": {"code": "RESOURCE_NOT_FOUND", "message": "Not found."}})
             candidate = (dist / path).resolve()
-            if path and candidate.is_file() and dist.resolve() in candidate.parents:
+            if path and candidate.is_file() and dist.resolve() in candidate.parents and candidate.name != "index.html":
                 return FileResponse(candidate)
-            return FileResponse(dist / "index.html")
+            # Not a FileResponse: its ETag comes from size and modification time, and Vercel gives every deployed
+            # file the same time. A new index.html of the same length then answers 304, and the browser keeps the
+            # old page, whose hashed assets the new deployment no longer has. The page is small; never cache it.
+            return HTMLResponse((dist / "index.html").read_text(encoding="utf-8"), headers={"cache-control": "no-store"})
 
     return app
 
