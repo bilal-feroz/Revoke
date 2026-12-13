@@ -2,12 +2,20 @@
 from __future__ import annotations
 
 import os
+import re
 import secrets
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+# REVOKE's record in the Wellknown index (https://wellknown.network/agents/revoke). Public identifiers.
+WELLKNOWN_AGENT_ID = "ag_khhwdygjbsfb"
+WELLKNOWN_RECORD_URL = "https://wellknown.network/agents/revoke"
+# The ownership proof Wellknown asked for, served at /.well-known/wellknown-verify.txt. Public by design.
+WELLKNOWN_VERIFY = "wellknown-verify=wk-sJ9P-Z4llWeefzYPm_duLpuA"
+_WELLKNOWN_VERIFY_RE = re.compile(r"^wellknown-verify=[A-Za-z0-9_\-]{8,80}$")
 
 
 def _load_dotenv() -> None:
@@ -45,6 +53,11 @@ class Settings:
     hosted: bool = False
     # A Postgres URL. When set, it replaces the SQLite file, and every server instance shares one store.
     database_url: str | None = field(default=None, repr=False)
+    # Ed25519 seed (base64url, 32 bytes) for public receipts. Unset: derived from receipt_secret.
+    signing_key: str | None = field(default=None, repr=False)
+    wellknown_agent_id: str = WELLKNOWN_AGENT_ID
+    wellknown_record_url: str = WELLKNOWN_RECORD_URL
+    wellknown_verify: str | None = WELLKNOWN_VERIFY
 
     @property
     def mcp_url(self) -> str:
@@ -85,4 +98,14 @@ def load_settings() -> Settings:
         sandcovery_api_key=os.environ.get("SANDCOVERY_API_KEY") or None,
         hosted=hosted,
         database_url=database_url,
+        signing_key=os.environ.get("REVOKE_SIGNING_KEY") or None,
+        wellknown_agent_id=os.environ.get("REVOKE_WELLKNOWN_AGENT_ID") or WELLKNOWN_AGENT_ID,
+        wellknown_verify=_wellknown_verify(),
     )
+
+
+def _wellknown_verify() -> str | None:
+    value = (os.environ.get("REVOKE_WELLKNOWN_VERIFY") or WELLKNOWN_VERIFY).strip()
+    if value.lower() == "off":
+        return None
+    return value if _WELLKNOWN_VERIFY_RE.match(value) else None
