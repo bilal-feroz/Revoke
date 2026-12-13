@@ -1,4 +1,4 @@
-import { Check, Radio, X } from "lucide-react";
+import { ArrowUpRight, Check, Radio, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, type OracleCheck } from "../api";
 import { Button, clock, CopyButton, cx, ms, Segmented } from "../components/ui";
@@ -25,12 +25,62 @@ function Card({ title, status, children, delay = 0 }: { title: string; status?: 
   );
 }
 
+interface WellknownView { claimed: boolean; status: string; reason: string; ok: number; total: number; p50: number | null; tools: number; hidden: string }
+
+/** Read straight from Wellknown's public API in the browser, so the card shows their answer, not ours. */
+function WellknownCard({ delay }: { delay: number }) {
+  const { runtime } = useStore();
+  const [view, setView] = useState<WellknownView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const api = runtime?.wellknown.api;
+
+  useEffect(() => {
+    if (!api) return;
+    let live = true;
+    Promise.all([fetch(api).then((r) => r.json()), fetch(`${api}/status`).then((r) => r.json())])
+      .then(([record, status]) => {
+        if (!live) return;
+        const checks = status.reliability?.checks ?? {};
+        setView({
+          claimed: record.verification?.claimed === true,
+          status: status.status ?? "unknown",
+          reason: status.statusReason ?? "",
+          ok: checks.ok ?? 0,
+          total: checks.total ?? 0,
+          p50: status.reliability?.p50Ms ?? null,
+          tools: status.toolSurface?.toolCount ?? 0,
+          hidden: status.toolSurface?.hiddenText?.level ?? "unknown",
+        });
+      })
+      .catch((e: unknown) => live && setError(e instanceof Error ? e.message : "Wellknown did not answer"));
+    return () => { live = false; };
+  }, [api]);
+
+  return (
+    <Card title="Wellknown" delay={delay} status={error ? <Status ok={false}>Not reachable</Status> : <Status ok={view ? view.claimed : null}>{view ? (view.claimed ? "Verified owner" : "Not claimed") : "Checking"}</Status>}>
+      {error && <p className="text-sm text-hold">{error}</p>}
+      {view && (
+        <ul className="text-sm text-text-2">
+          <li className="border-t border-line py-2 first:border-t-0 first:pt-0" title={view.reason}>Observed <span className="font-medium text-text">{view.status}</span> · <span className="mono text-xs">{view.ok}/{view.total}</span> checks ok{view.p50 !== null && <> · p50 <span className="mono text-xs">{ms(view.p50)}</span></>}</li>
+          <li className="border-t border-line py-2">{view.tools} tools seen over MCP · hidden text: {view.hidden}</li>
+          <li className="border-t border-line py-2 pb-0">Receipts use its v1 format · key <span className="mono text-xs">{runtime?.receipts.key_id}</span></li>
+        </ul>
+      )}
+      {runtime && (
+        <a href={runtime.wellknown.record_url} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-maroon-600 hover:text-maroon-500">
+          Open the record <ArrowUpRight size={14} strokeWidth={1.75} aria-hidden />
+        </a>
+      )}
+    </Card>
+  );
+}
+
 const LAYERS: { layer: string; does: string; here: string }[] = [
   { layer: "Clinical data", does: "FHIR R4 reads and searches", here: "Synthetic FHIR simulator" },
   { layer: "Change detection", does: "The hospital's event feed, plus a polling sweep", here: "POST /api/ingest/notifications" },
   { layer: "Invalidation", does: "Deterministic dependency engine. No model decides what is stale", here: "In this process" },
   { layer: "Agent interface", does: "MCP tools: read evidence, register a draft, ask the gate", here: "/mcp over HTTP, and stdio" },
-  { layer: "Enforcement", does: "The agent host must route delivery through the gate. MCP alone cannot stop a bypass", here: "Signed receipts, checked at /api/gate/check-receipt" },
+  { layer: "Enforcement", does: "The agent host must route delivery through the gate. MCP alone cannot stop a bypass", here: "Receipts: HMAC for the sink, Ed25519 for anyone else" },
 ];
 
 export function Integrations() {
@@ -96,6 +146,8 @@ export function Integrations() {
             <p className="mt-2 text-xs text-text-3">Hosted: each MCP request stands alone, and the demo agents reach this server in-process, not over HTTP. {runtime.hosting.note}</p>
           )}
         </Card>
+
+        <WellknownCard delay={90} />
 
         <Card title="Oracle Health sandbox" delay={120} status={<>
           {oracle && <Status ok={oracle.ok}>{oracle.ok ? "Reachable" : "Check failed"}</Status>}
