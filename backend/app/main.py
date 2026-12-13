@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .api.routes import AppState, build_router, error_response
+from .api.routes import AppState, build_router, build_wellknown_router, error_response
 from .config import Settings, load_settings
 from .domain import scenario
 from .domain.errors import DomainError
@@ -100,6 +100,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # A hosted instance has no local port to call itself on, so its demo agents reach an MCP server in-process.
     agent_server = (lambda: build_mcp_server(gw)) if settings.hosted else None
     app.include_router(build_router(AppState(gw=gw, settings=settings, agent_server=agent_server)))
+    app.include_router(build_wellknown_router(gw, settings))
 
     # The MCP endpoint is served by the SDK's own ASGI handler; its session manager runs in our lifespan.
     app.router.routes.extend(mcp_app.routes)

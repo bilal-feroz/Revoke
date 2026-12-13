@@ -20,7 +20,7 @@ from typing import Any, Callable, Literal
 
 import anyio
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
@@ -28,7 +28,7 @@ from ..adapters.oracle import ORACLE_OPEN_ROOT, check_oracle_sandbox
 from ..agents.driver import run_agent
 from ..agents.roles import ROLES, role_catalog
 from ..config import Settings
-from ..domain import artifacts, changes, delivery, evidence, reviews, scenario, validation
+from ..domain import artifacts, changes, delivery, evidence, receipts, reviews, scenario, validation
 from ..domain import projection as proj
 from ..domain.context import now_iso
 from ..domain.errors import DomainError
@@ -163,6 +163,11 @@ class ReceiptBody(BaseModel):
     content_sha256: str | None = Field(default=None, max_length=64)
 
 
+class SignedReceiptBody(BaseModel):
+    body: dict
+    providerSignature: str = Field(max_length=200)  # noqa: N815 - Wellknown's field name
+
+
 class NotificationBody(BaseModel):
     notification_id: str = Field(min_length=1, max_length=100)
     resource_type: str = Field(min_length=1, max_length=64)
@@ -173,6 +178,23 @@ class NotificationBody(BaseModel):
 
 class BenchmarkBody(BaseModel):
     runner: Literal["local", "sandcovery"] = "local"
+
+
+def build_wellknown_router(gw: Gateway, settings: Settings) -> APIRouter:
+    """Files other services fetch from this origin. Registered before the console's catch-all route."""
+    router = APIRouter(include_in_schema=False)
+
+    @router.get(receipts.KEYS_PATH)
+    async def receipt_keys() -> JSONResponse:
+        return JSONResponse(gw.signer.keys_document(), headers={"access-control-allow-origin": "*", "cache-control": "public, max-age=300"})
+
+    @router.get("/.well-known/wellknown-verify.txt")
+    async def wellknown_verify() -> PlainTextResponse:
+        if not settings.wellknown_verify:
+            return PlainTextResponse("Not found.\n", status_code=404)
+        return PlainTextResponse(settings.wellknown_verify + "\n")
+
+    return router
 
 
 def build_router(state: AppState) -> APIRouter:
@@ -256,6 +278,10 @@ def build_router(state: AppState) -> APIRouter:
             "access": {"demo_token_required": bool(settings.demo_token)},
             "oracle": {"service_root": ORACLE_OPEN_ROOT, "mode": "read-only public sandbox"},
             "sandcovery": sandcovery.status(settings),
+            "receipts": {"format": receipts.FORMAT, "key_id": gw.signer.key_id, "public_key": gw.signer.public_key,
+                         "keys_url": receipts.KEYS_PATH, "wellknown_verify_url": receipts.WELLKNOWN_VERIFY_URL},
+            "wellknown": {"agent_id": settings.wellknown_agent_id, "record_url": settings.wellknown_record_url,
+                          "api": f"https://wellknown.network/api/v1/agents/{settings.wellknown_agent_id}"},
             "catalog": scenario.catalog(gw),
         }
 
@@ -436,6 +462,22 @@ def build_router(state: AppState) -> APIRouter:
     async def acknowledge(notice_id: str, body: NoteBody, _: dict = Depends(reviewer_of)) -> dict:
         with gw.ctx(WS, f"reviewer:{REVIEWER_ID}") as ctx:
             return delivery.acknowledge_notice(ctx, notice_id, REVIEWER_ID, body.note)
+
+    @router.get("/deliveries/{delivery_id}/signed-receipt")
+    async def signed_receipt(delivery_id: str) -> dict:
+        """The public receipt for a delivery, in Wellknown's signed task receipt format."""
+        with gw.ctx(WS, "receipt-reader") as ctx:
+            return delivery.signed_receipt(ctx, delivery_id)
+
+    @router.post("/receipts/verify")
+    async def verify_receipt(body: SignedReceiptBody) -> dict:
+        """Stateless: does this signature match this body under REVOKE's current public key?"""
+        return {
+            "hash": receipts.body_hash(body.body),
+            "signature_valid": gw.signer.verify(body.body, body.providerSignature),
+            "key_id": gw.signer.key_id,
+            "provider_matches": (body.body.get("provider") or {}).get("agentId") == gw.signer.agent_id,
+        }
 
     @router.post("/gate/check-receipt")
     async def check_receipt(body: ReceiptBody) -> dict:
