@@ -194,6 +194,73 @@ def build_wellknown_router(gw: Gateway, settings: Settings) -> APIRouter:
             return PlainTextResponse("Not found.\n", status_code=404)
         return PlainTextResponse(settings.wellknown_verify + "\n")
 
+    def origin(request: Request) -> str:
+        if not settings.hosted:
+            return f"http://{settings.host}:{settings.port}"
+        host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+        scheme = (request.headers.get("x-forwarded-proto") or "https").split(",")[0].strip()
+        return f"{scheme}://{host}"
+
+    open_json = {"access-control-allow-origin": "*", "cache-control": "public, max-age=300"}
+
+    @router.get("/mcp/server.json")
+    async def mcp_server_card(request: Request) -> JSONResponse:
+        """An MCP server card (the MCP registry's server.json shape) for crawlers and registries."""
+        base = origin(request)
+        return JSONResponse({
+            "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+            "name": "io.github.bilal-feroz/revoke",
+            "description": "Evidence integrity gateway for clinical AI agents: refuses delivery when a draft's source records change. Synthetic data only.",
+            "version": "0.1.0",
+            "websiteUrl": base,
+            "repository": {"url": "https://github.com/bilal-feroz/Revoke", "source": "github"},
+            "remotes": [{"type": "streamable-http", "url": f"{base}/mcp"}],
+            "tools": list(TOOL_NAMES),
+            "_meta": {"io.github.bilal-feroz/revoke": {
+                "wellknownRecord": settings.wellknown_record_url,
+                "receiptKeys": f"{base}{receipts.KEYS_PATH}",
+                "ard": f"{base}/.well-known/ard.json",
+            }},
+        }, headers=open_json)
+
+    def catalog(request: Request) -> JSONResponse:
+        base = origin(request)
+        host = base.split("://", 1)[-1]
+        return JSONResponse({
+            "specVersion": "0.91",
+            "host": {"displayName": "REVOKE", "identifier": host, "documentationUrl": "https://github.com/bilal-feroz/Revoke"},
+            "entries": [{
+                "identifier": f"urn:air:{host}:server:revoke",
+                "displayName": "REVOKE",
+                "type": "application/mcp-server-card+json",
+                "url": f"{base}/mcp/server.json",
+                "description": ("Remote MCP server (Streamable HTTP) between clinical AI agents and the records they read. "
+                                "Records what each draft rests on, refuses delivery when a source changes, and needs a "
+                                "person to approve each revision. Synthetic data only."),
+                "tags": ["healthcare", "evidence", "provenance", "human-in-the-loop", "mcp"],
+                "capabilities": ["read_evidence", "register_artifact", "validate_artifact", "request_delivery", "get_impacts"],
+                "representativeQueries": [
+                    "stop an agent's clinical draft from going out after a lab result is corrected",
+                    "which drafts relied on this allergy record",
+                ],
+                "version": "0.1.0",
+                "metadata": {"wellknownRecord": settings.wellknown_record_url, "receiptKeys": f"{base}{receipts.KEYS_PATH}",
+                             "pricing": "free", "data": "synthetic only"},
+            }],
+        }, headers=open_json)
+
+    @router.get("/.well-known/ard.json")
+    async def ard(request: Request) -> JSONResponse:
+        return catalog(request)
+
+    @router.get("/.well-known/ai-catalog.json")
+    async def ai_catalog(request: Request) -> JSONResponse:
+        return catalog(request)
+
+    @router.get("/robots.txt")
+    async def robots(request: Request) -> PlainTextResponse:
+        return PlainTextResponse(f"User-agent: *\nAllow: /\nAgentmap: {origin(request)}/.well-known/ard.json\n")
+
     return router
 
 
