@@ -3,7 +3,9 @@
 ``deliver`` is the only way content leaves through the gateway. It validates
 with a full refresh in the same transaction and returns an HMAC receipt. A
 delivery sink that demands a valid receipt, and checks it again before acting,
-cannot be handed stale work by an agent that skipped the gate.
+cannot be handed stale work by an agent that skipped the gate. Each delivery
+also gets a public receipt (``receipts``), signed with Ed25519 in Wellknown's
+task receipt format, that anyone can check without asking REVOKE.
 
 That is also the boundary: a sink that does not demand a receipt is outside
 this control. MCP on its own cannot stop an agent from bypassing it; the agent
@@ -25,7 +27,7 @@ import hmac
 from sqlalchemy import select
 
 from ..storage.models import Delivery, Notice
-from . import changes, validation
+from . import changes, receipts, validation
 from .context import Ctx, check_id, new_id, now_iso
 from .errors import DomainError
 
@@ -51,18 +53,17 @@ def deliver(ctx: Ctx, artifact_id: str, channel: str = "synthetic_outbox", recip
     delivered_at = now_iso()
     delivery_id = new_id("dlv")
     receipt = _sign(ctx.receipt_secret, delivery_id, artifact.artifact_id, artifact.content_sha256, delivered_at)
-    ctx.s.add(
-        Delivery(
-            delivery_id=delivery_id,
-            workspace_id=ctx.ws,
-            artifact_id=artifact.artifact_id,
-            channel=channel,
-            recipient_role=recipient_role,
-            content_sha256=artifact.content_sha256,
-            receipt=receipt,
-            delivered_at=delivered_at,
-        )
+    row = Delivery(
+        delivery_id=delivery_id,
+        workspace_id=ctx.ws,
+        artifact_id=artifact.artifact_id,
+        channel=channel,
+        recipient_role=recipient_role,
+        content_sha256=artifact.content_sha256,
+        receipt=receipt,
+        delivered_at=delivered_at,
     )
+    ctx.s.add(row)
     if artifact.delivery_state == "NOT_DELIVERED":
         artifact.delivery_state = "DELIVERED"
     ctx.audit("ARTIFACT_DELIVERED", artifact.artifact_id, delivery_id=delivery_id, channel=channel, recipient_role=recipient_role)
@@ -76,6 +77,7 @@ def deliver(ctx: Ctx, artifact_id: str, channel: str = "synthetic_outbox", recip
         "delivered_at": delivered_at,
         "content_sha256": artifact.content_sha256,
         "receipt": receipt,
+        "signed_receipt": receipts.for_delivery(ctx.signer, row) if ctx.signer else None,
         "content": artifact.content,
         "validation": result,
         "note": "Synthetic delivery only. Nothing was written to an EHR and no message was sent.",
@@ -88,6 +90,13 @@ def get_delivery(ctx: Ctx, delivery_id: str) -> Delivery:
     if row is None:
         raise DomainError("CONFLICT", "No such delivery in this workspace.")
     return row
+
+
+def signed_receipt(ctx: Ctx, delivery_id: str) -> dict:
+    """The public receipt for one delivery: the same bytes every time, checkable by anyone."""
+    if ctx.signer is None:
+        raise DomainError("CONFLICT", "This context cannot sign receipts.")
+    return receipts.for_delivery(ctx.signer, get_delivery(ctx, delivery_id))
 
 
 def check_receipt(ctx: Ctx, delivery_id: str, receipt: str, content_sha256: str | None = None) -> dict:

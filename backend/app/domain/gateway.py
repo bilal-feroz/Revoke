@@ -18,6 +18,7 @@ from ..storage.db import init_schema, make_engine, make_session_factory
 from ..storage.models import AuditEvent, Workspace
 from .context import Ctx, new_trace_id, now_iso
 from .errors import DomainError
+from .receipts import ReceiptSigner
 
 
 class Gateway:
@@ -27,6 +28,9 @@ class Gateway:
         self.engine = engine or make_engine(db_path or settings.database_url or settings.db_path)
         # True when other server instances may be reading and writing the same store.
         self.shared_store = self.engine.dialect.name == "postgresql"
+        self.signer = ReceiptSigner.from_settings(
+            settings.receipt_secret, settings.signing_key, settings.wellknown_agent_id, settings.wellknown_record_url
+        )
         init_schema(self.engine)
         self.Session = make_session_factory(self.engine)
         self._stats: dict[str, SourceStats] = {}
@@ -56,6 +60,7 @@ class Gateway:
                 trace_id=trace_id,
                 actor=actor,
                 receipt_secret=self.settings.receipt_secret,
+                signer=self.signer,
             )
             session.commit()
         except DomainError as exc:

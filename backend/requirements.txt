@@ -7,4 +7,5 @@ httpx==0.29.0
 mcp==2.3.0
 anthropic==2.20.0
 psycopg[binary]==3.3.10
+cryptography==51.0.1
 pytest==9.2.0

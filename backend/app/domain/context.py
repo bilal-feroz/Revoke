@@ -42,6 +42,8 @@ class Ctx:
     trace_id: str
     actor: str
     receipt_secret: bytes = b""
+    # Signs the public receipts (domain.receipts.ReceiptSigner). None in contexts that never deliver.
+    signer: object | None = None
     # Re-entrancy guard for query re-evaluation: (resource_type, patient_id) pairs in progress.
     requery_guard: set = field(default_factory=set)
 
