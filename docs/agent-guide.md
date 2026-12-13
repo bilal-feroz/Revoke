@@ -66,4 +66,5 @@ Open the delivered draft in the control room. Under "Delivered copy", "Check sig
 ## Tested so far
 
 - On 2026-12-13 Claude Code connected to the live endpoint and listed all ten tools. The agent turn itself did not run because that machine's Claude Code sign-in had expired. Run `claude`, then `/login`, before recording.
+- The same day the prompt's tool calls were sent to the live endpoint over plain HTTP, without an agent. Steps 1 to 3 above happened as written: potassium 6.8 mmol/L and creatinine 1.1 mg/dL were read, the draft quoting them was registered with both reads recorded as `AUTO_CAPTURED`, and validation and delivery were refused with `REVIEW_NOT_APPROVED`. Steps 4 and 5 need a person in the console and were not run.
 - The same tool sequence is exercised end to end by `scripts/mcp_scenario.py` and by the automated tests.
