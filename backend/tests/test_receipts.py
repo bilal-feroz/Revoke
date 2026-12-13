@@ -130,3 +130,20 @@ def test_the_wellknown_ownership_proof_is_served_and_can_be_switched_off(tmp_pat
     off = dataclasses.replace(base, db_path=tmp_path / "b.sqlite", wellknown_verify=None)
     with TestClient(create_app(off)) as client:
         assert client.get("/.well-known/wellknown-verify.txt").status_code == 404
+
+
+def test_the_catalog_and_server_card_point_registries_at_the_mcp_endpoint(tmp_path):
+    settings = dataclasses.replace(load_settings(), db_path=tmp_path / "c.sqlite", receipt_secret=b"s", demo_token=None,
+                                   mcp_token=None, hosted=True)
+    with TestClient(create_app(settings), base_url="https://revoke.example") as client:
+        headers = {"x-forwarded-host": "revoke.example", "x-forwarded-proto": "https"}
+        catalog = client.get("/.well-known/ard.json", headers=headers).json()
+        entry = catalog["entries"][0]
+        assert entry["type"] == "application/mcp-server-card+json"
+        assert entry["identifier"] == "urn:air:revoke.example:server:revoke"
+        card = client.get("/mcp/server.json", headers=headers).json()
+        assert entry["url"] == "https://revoke.example/mcp/server.json"
+        assert card["remotes"] == [{"type": "streamable-http", "url": "https://revoke.example/mcp"}]
+        assert set(card["tools"]) >= {"revoke_request_delivery", "revoke_validate_artifact"}
+        assert client.get("/.well-known/ai-catalog.json", headers=headers).json() == catalog
+        assert "Agentmap: https://revoke.example/.well-known/ard.json" in client.get("/robots.txt", headers=headers).text
