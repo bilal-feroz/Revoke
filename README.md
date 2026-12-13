@@ -12,6 +12,9 @@ An AI agent drafts a discharge note from the chart. An hour later the lab correc
 
 A hosted copy on Vercel with one shared Postgres database. Everyone with the link uses the same synthetic workspace, so you may see someone else's changes; the reset button in the top right starts it again. Details in [docs/deployment.md](docs/deployment.md).
 
+- Public MCP endpoint: `https://revoke-liard.vercel.app/mcp`. Point your own agent at it with [the agent guide](docs/agent-guide.md)
+- Listed on [Wellknown](https://wellknown.network/agents/revoke), ownership verified. Discovery files: `/.well-known/ard.json`, `/mcp/server.json`
+
 ## Run it in three minutes
 
 No credentials or accounts are needed. You need Python 3.11 or newer and Node 20.19 or newer.
@@ -67,9 +70,19 @@ On macOS or Linux use `backend/.venv/bin/python scripts/mcp_scenario.py` and `./
 
 **The boundary.** The hospital's agent host must enforce this gateway. MCP alone cannot prevent an agent from bypassing it. REVOKE returns a signed receipt with every release, and a receiving system that demands a valid receipt, and checks it again before acting, cannot be handed stale work by an agent that skipped the gate. A sink that accepts content without a receipt is outside this control.
 
+**Public receipts.** Each release also carries an Ed25519 receipt in [Wellknown's task receipt format](https://wellknown.network/docs/receipts). Anyone can check it without trusting REVOKE: hash the canonical body and verify the signature against the key at `/.well-known/revoke-receipt-keys.json`. The console does this in the browser and can also ask Wellknown.
+
 ## Connect an MCP client
 
-Streamable HTTP, with the gateway running:
+The live demo, from Claude Code:
+
+```bash
+claude mcp add --transport http revoke https://revoke-liard.vercel.app/mcp
+```
+
+A prompt to try and what to expect: [docs/agent-guide.md](docs/agent-guide.md).
+
+Streamable HTTP, with the gateway running locally:
 
 ```json
 {
@@ -139,11 +152,13 @@ Method and case list: [docs/benchmark-methodology.md](docs/benchmark-methodology
 
 ## What works and what is incomplete
 
-Works, and is covered by 101 automated tests:
+Works, and is covered by 108 automated tests:
 
 - The full scenario from the console, from a command-line MCP client and from tests
 - Automatic dependency capture, query result-set tracking, transitive invalidation through other drafts
 - The delivery gate, signed receipts, receipt re-checks, notices, acknowledgement and escalation
+- Public Ed25519 receipts in Wellknown's task receipt format, checked independently in tests and in the browser
+- A verified Wellknown listing, an ARD catalog and an MCP server card
 - Change detection by notification, by polling sweep and at the gate; duplicate and late notifications
 - The benchmark suite and its three workflows
 - A read-only connectivity check against Oracle Health's public open FHIR sandbox: three GET requests, zero writes
@@ -151,6 +166,7 @@ Works, and is covered by 101 automated tests:
 Incomplete or not exercised:
 
 - **Claude-driven agents were never run live.** The code path exists and uses `claude-opus-5-5`, but no API key was available, so every demo run uses a fixed script that makes the same MCP calls. Its drafts are labelled as not AI-generated wherever they appear.
+- **Wellknown cannot verify REVOKE's receipts yet.** No public key is attached to REVOKE's Wellknown record, so Wellknown's check answers that it has no key on record. The console shows that answer as given. The browser check verifies against the key this site publishes.
 - **Sandcovery is not connected.** The remote benchmark runner is written but has never run against the live service. Without a key the console says "Sandcovery not connected" and shows the server's message.
 - **The clinical source is a simulator.** The Oracle check proves the adapter can read and project real FHIR responses; the workspace itself never uses them.
 - **Sign-in is simulated.** The reviewer is a demo role switch, not an identity.
@@ -168,6 +184,8 @@ Everything is optional. Copy `.env.example` to `.env` to change it. Keys stay on
 | `REVOKE_MCP_TOKEN` | Requires `Authorization: Bearer <token>` on `/mcp` |
 | `REVOKE_DEMO_TOKEN` | Requires a token to open a console session |
 | `REVOKE_RECEIPT_SECRET` | HMAC key for delivery receipts and console sessions. Random per process when unset |
+| `REVOKE_SIGNING_KEY` | Ed25519 seed (32 bytes, base64url) for public receipts. Derived from `REVOKE_RECEIPT_SECRET` when unset |
+| `REVOKE_WELLKNOWN_VERIFY` | The Wellknown ownership token served at `/.well-known/wellknown-verify.txt`. `off` serves nothing |
 | `REVOKE_DATABASE_URL` | A Postgres URL. Replaces the SQLite file, so several server instances can share one store |
 | `SANDCOVERY_API_KEY` | Enables the remote benchmark runner |
 
@@ -180,7 +198,7 @@ backend/app/api         REST API for the console and for hospital-side callers
 backend/app/adapters    synthetic hospital, Oracle sandbox check
 backend/app/agents      demo agents: fixed script or Claude
 backend/app/benchmarks  suite, the two reference workflows, runners
-backend/tests           101 tests
+backend/tests           108 tests
 fixtures                synthetic chart, source events, benchmark cases
 frontend                the console (React, React Flow, Tailwind)
 scripts                 run-demo, test, benchmark, mcp_scenario
@@ -188,7 +206,7 @@ docs                    architecture, tool contracts, threat model, judge guide,
 server.py, vercel.json  entry point and build settings for the hosted demo
 ```
 
-Documentation: [judge guide](docs/judge-guide.md) · [architecture](docs/architecture.md) · [tool contracts](docs/tool-contracts.md) · [threat model](docs/threat-model.md) · [benchmark method](docs/benchmark-methodology.md) · [limitations](docs/limitations.md) · [hosted demo](docs/deployment.md)
+Documentation: [judge guide](docs/judge-guide.md) · [agent guide](docs/agent-guide.md) · [Human+Tech fit](docs/human-tech-fit.md) · [architecture](docs/architecture.md) · [tool contracts](docs/tool-contracts.md) · [threat model](docs/threat-model.md) · [benchmark method](docs/benchmark-methodology.md) · [limitations](docs/limitations.md) · [hosted demo](docs/deployment.md)
 
 ## Licence and notices
 
