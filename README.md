@@ -4,7 +4,7 @@ A clinical AI evidence integrity and revocation gateway that tracks, revalidates
 
 An AI agent drafts a discharge note from the chart. An hour later the lab corrects the potassium result the note quotes. REVOKE knows which drafts rest on that result, marks them stale, refuses to deliver them, and if a copy already went out, tells the recipient.
 
-> Prototype for the Agent Stack 48 hackathon. Synthetic data only: every record is fictional and belongs to a fictional hospital. It is not a medical device, holds no certification and is not connected to any real hospital system.
+> Prototype for the Aggent Stack 48 hackathon. Synthetic data only: every record is fictional and belongs to a fictional hospital. It is not a medical device, holds no certification and is not connected to any real hospital system.
 
 ## Live demo
 
